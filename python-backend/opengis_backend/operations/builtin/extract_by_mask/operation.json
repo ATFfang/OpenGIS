@@ -1,0 +1,78 @@
+{
+  "id": "extract_by_mask",
+  "name": "按掩膜提取栅格",
+  "version": "1.0.0",
+  "revision": 1,
+  "schema_version": "1.0",
+  "status": "validated",
+  "description": "用矢量面提取栅格像元，掩膜外设为 NoData。",
+  "entry": "main.py",
+  "toolbox": {
+    "category": "raster",
+    "subcategory": "processing",
+    "preference_keys": []
+  },
+  "runtime": {
+    "language": "python",
+    "python": ">=3.11",
+    "dependencies": [
+      "geopandas>=0.14",
+      "shapely>=2.0",
+      "pyproj>=3.6",
+      "rasterio>=1.3",
+      "numpy",
+      "pandas"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_path": {
+        "description": "项目内输入数据文件",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "mask_path": {
+        "description": "mask_path",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "all_touched": {
+        "description": "all_touched",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "input_path",
+      "mask_path"
+    ],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "success",
+      "output_path",
+      "output_kind"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "output_path": {
+        "type": "string"
+      },
+      "output_kind": {
+        "type": "string",
+        "enum": [
+          "raster",
+          "vector",
+          "table"
+        ]
+      }
+    }
+  },
+  "provenance": {
+    "reference": "https://pro.arcgis.com/en/pro-app/latest/tool-reference/spatial-analyst/extract-by-mask.htm"
+  }
+}

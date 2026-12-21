@@ -4,11 +4,7 @@ import json
 from opengis_backend.agent.context.context_manager import ContextManager
 from opengis_backend.agent.context.observation import compress_observation
 from opengis_backend.agent.context.request_budget import RequestBudgetManager
-from opengis_backend.agent.workflow.workflow_model import WorkflowNode
-from opengis_backend.agent.workflow.workflow_outputs import summarize_step_output
-from opengis_backend.agent.execution.tool_materializer import ToolMaterializer
 from opengis_backend.tools.schema import ParamType, ToolParam, ToolSchema
-from opengis_backend.tools.builtin.subagent_tool import _format_results
 
 
 class ContextManagerPruneTests(unittest.TestCase):
@@ -287,33 +283,6 @@ class ContextManagerPruneTests(unittest.TestCase):
         self.assertLess(len(digest), 4000)
         self.assertLessEqual(sum(1 for message in messages if message.get("role") == "tool"), limits.provider_raw_recent)
 
-    def test_tool_materializer_keeps_complete_profile_tool_surface(self):
-        schemas = []
-        for name, description in [
-            ("execute_code", "Run Python"),
-            ("read_file", "Read file"),
-            ("list_layers", "List map layers"),
-            ("set_categorized_style", "Style layer categories"),
-            ("start_worker", "Start background worker with a very long description " * 80),
-            ("create_workflow", "Create workflow with a very long description " * 80),
-        ]:
-            schemas.append({
-                "type": "function",
-                "function": {
-                    "name": name,
-                    "description": description,
-                    "parameters": {"type": "object", "properties": {"value": {"type": "string"}}},
-                },
-            })
-        materialized = ToolMaterializer(schemas).materialize()
-
-        self.assertIn("execute_code", materialized.selected_names)
-        self.assertIn("read_file", materialized.selected_names)
-        self.assertIn("set_categorized_style", materialized.selected_names)
-        self.assertIn("create_workflow", materialized.selected_names)
-        self.assertIn("start_worker", materialized.selected_names)
-        self.assertEqual(materialized.reason, "profile")
-
     def test_tool_schema_compact_mode_slims_descriptions(self):
         long_text = "This is a very long tool description. " * 80
         schema = ToolSchema(
@@ -342,35 +311,6 @@ class ContextManagerPruneTests(unittest.TestCase):
             len(compact["function"]["parameters"]["properties"]["value"]["description"]),
             len(full["function"]["parameters"]["properties"]["value"]["description"]),
         )
-
-    def test_workflow_step_summary_contains_structured_contract(self):
-        node = WorkflowNode(
-            id="analyze",
-            title="Analyze Data",
-            output_contract="输出统计表路径与图层 id",
-        )
-        summary = summarize_step_output(
-            node=node,
-            step_index=2,
-            full_output="保存结果 /tmp/report.csv\n共 120 条记录\n" + ("log\n" * 200),
-            file_path="/tmp/step2.md",
-        )
-
-        self.assertIn("workflow_step_contract", summary)
-        self.assertIn("/tmp/report.csv", summary)
-        self.assertIn("/tmp/step2.md", summary)
-
-    def test_subagent_results_include_structured_contract(self):
-        rendered = _format_results([
-            {
-                "task": "分析数据",
-                "ok": True,
-                "result": "完成，输出 /tmp/result.geojson",
-            }
-        ])
-
-        self.assertIn("subagent_result_contract", rendered)
-        self.assertIn("/tmp/result.geojson", rendered)
 
     def test_observation_compression_preserves_summary_and_artifact_pointer(self):
         content = json.dumps(

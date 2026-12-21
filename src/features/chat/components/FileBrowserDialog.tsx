@@ -1,3 +1,4 @@
+import { CloseButton } from '@/components/CloseButton'
 /**
  * FileBrowserDialog — A standalone file browser dialog for selecting files
  * to attach to chat messages.
@@ -29,7 +30,6 @@ import {
   Table,
   FileCode,
   Loader2,
-  GitBranch,
 } from 'lucide-react'
 import { useAssetStore } from '@/stores/assetStore'
 
@@ -86,15 +86,12 @@ const EXT_ICONS: Record<string, typeof FileIcon> = {
 
 function getFileIcon(entry: FileEntry) {
   if (entry.isDirectory) return FolderClosed
-  // Workflow files get a special icon
-  if (entry.name.endsWith('.flow.json')) return GitBranch
   const ext = entry.extension.toLowerCase()
   return EXT_ICONS[ext] || FileIcon
 }
 
 function getIconColor(entry: FileEntry): string {
   if (entry.isDirectory) return 'text-amber-400'
-  if (entry.name.endsWith('.flow.json')) return 'text-accent-geo'
   const ext = entry.extension.toLowerCase()
   if (['.geojson', '.shp', '.kml', '.gpkg', '.gml'].includes(ext)) return 'text-emerald-400'
   if (['.tif', '.tiff', '.png', '.jpg', '.jpeg'].includes(ext)) return 'text-purple-400'
@@ -324,12 +321,9 @@ export function FileBrowserDialog({
               </p>
             </div>
           </div>
-          <button
+          <CloseButton
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          />
         </div>
 
         {/* Toolbar: breadcrumb + search */}

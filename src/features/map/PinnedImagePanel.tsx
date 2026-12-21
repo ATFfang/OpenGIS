@@ -1,3 +1,4 @@
+import { CloseButton } from '@/components/CloseButton'
 /**
  * PinnedImagePanel — A draggable, resizable floating image window on the map.
  *
@@ -11,7 +12,7 @@
  * - Close button and fullscreen preview
  */
 import { useState, useRef, useCallback, useEffect, memo } from 'react'
-import { X, Maximize2, GripHorizontal, Pencil, Check } from 'lucide-react'
+import { Maximize2, GripHorizontal, Pencil, Check } from 'lucide-react'
 import { useT } from '@/i18n'
 import { pathToImageUrl, releaseImageUrl } from '@/services/rpc/handlers/_image_url'
 
@@ -246,14 +247,11 @@ export const PinnedImagePanel = memo(({ image, onClose, onRename }: PinnedImageP
               >
                 <Maximize2 className="w-3 h-3" />
               </button>
-              <button
+              <CloseButton
                 type="button"
                 onClick={() => onClose(image.id)}
-                className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
                 title={t.map.close}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              />
             </div>
           </div>
 
@@ -304,13 +302,13 @@ export const PinnedImagePanel = memo(({ image, onClose, onRename }: PinnedImageP
           className="fixed inset-0 z-[200] bg-black/75 backdrop-blur-sm flex items-center justify-center p-8"
           onClick={() => setPreviewOpen(false)}
         >
-          <button
+          <CloseButton
             type="button"
-            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
             onClick={() => setPreviewOpen(false)}
-          >
-            <X className="w-4 h-4" />
-          </button>
+            size="large"
+            className="absolute right-4 top-4"
+            tone="inverse"
+          />
           <img
             src={resolvedUrl}
             alt={image.name}

@@ -156,17 +156,6 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return existingTab.id
     }
 
-    // ── .flow.json → 工作流编辑器（无需预加载内容） ──
-    if (/\.flow\.json$/i.test(fileName) || /\.flow\.json$/i.test(filePath)) {
-      const displayName = fileName.replace(/\.flow\.json$/i, '') || 'Workflow'
-      return state.openTab({
-        title: displayName,
-        type: 'code',
-        filePath,
-        language: 'workflow',
-      })
-    }
-
     // 从文件扩展名检测语言
     const ext = fileName.includes('.') ? fileName.split('.').pop()!.toLowerCase() : ''
     const detectedLanguage = language || detectLanguage(ext)

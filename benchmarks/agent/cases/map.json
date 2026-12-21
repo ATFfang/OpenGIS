@@ -1,0 +1,729 @@
+{
+  "schemaVersion": 1,
+  "group": "map",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "map-01",
+      "group": "map",
+      "title": "Load a GeoJSON fixture with add_layer and return metadata",
+      "turns": [
+        "把 fixtures/points-3.geojson 加载为 poi 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "poi 图层已加载，共 3 个点要素。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi"
+          ]
+        },
+        {
+          "id": "featureCount",
+          "kind": "store",
+          "path": "layer:poi.data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "geometryType",
+          "kind": "store",
+          "path": "layer:poi.data.geometryType",
+          "value": "Point"
+        },
+        {
+          "id": "crs",
+          "kind": "store",
+          "path": "layer:poi.data.crs",
+          "value": "EPSG:4326"
+        },
+        {
+          "id": "bbox",
+          "kind": "store",
+          "path": "layer:poi.data.bbox",
+          "op": "subset",
+          "value": {
+            "minX": 116.3,
+            "minY": 39.9,
+            "maxX": 116.5,
+            "maxY": 40.0
+          }
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "add_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "rpc.ui.map.add_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "set_basemap"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "keyPath": true,
+      "tags": [
+        "load"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "map-02",
+      "group": "map",
+      "title": "query_features applies attribute filter and limit without mutating state",
+      "turns": [
+        "查询 poi 图层中 category 为 a 的要素，只返回 1 条"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "query_features",
+              "arguments": {
+                "layer_id": "poi",
+                "filter": {
+                  "attribute": [
+                    {
+                      "field": "category",
+                      "op": "=",
+                      "value": "a"
+                    }
+                  ]
+                },
+                "limit": 1
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "查询完成。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "query_features",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "matched",
+          "kind": "toolResult",
+          "name": "query_features",
+          "contains": "\"total_matched\": 1"
+        },
+        {
+          "id": "truncated",
+          "kind": "toolResult",
+          "name": "query_features",
+          "contains": "\"truncated\": true"
+        },
+        {
+          "id": "first",
+          "kind": "toolResult",
+          "name": "query_features",
+          "contains": "天安门"
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "query_features",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "readOnly",
+          "kind": "mapWrites",
+          "value": 0
+        },
+        {
+          "id": "count",
+          "kind": "store",
+          "path": "layer:poi.data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "update_layer_style"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "map-03",
+      "group": "map",
+      "title": "zoom_to_layer fits the camera to the layer bbox",
+      "turns": [
+        "把地图缩放到 poi 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "zoom_to_layer",
+              "arguments": {
+                "layer_id": "poi"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已缩放到 poi。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "zoom_to_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "fit",
+          "kind": "engineCalled",
+          "method": "fitBounds",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "bbox0",
+          "kind": "store",
+          "path": "engineCalls[0].args[0][0]",
+          "op": "approx",
+          "value": 116.3,
+          "tol": 1e-06
+        },
+        {
+          "id": "bbox2",
+          "kind": "store",
+          "path": "engineCalls[0].args[0][2]",
+          "op": "approx",
+          "value": 116.5,
+          "tol": 1e-06
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "zoom_to_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "set_basemap"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "map-04",
+      "group": "map",
+      "title": "update_layer_style sets opacity 0 and hides in one atomic commit",
+      "turns": [
+        "将 poi 图层透明度设为 0 并隐藏"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "poi",
+                "opacity": 0,
+                "visible": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "poi 已透明并隐藏。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "visible",
+          "kind": "store",
+          "path": "layer:poi.visible",
+          "value": false
+        },
+        {
+          "id": "opacity",
+          "kind": "store",
+          "path": "layer:poi.style.opacity",
+          "value": 0
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "update_layer_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "update_layer_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "set_basemap"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI",
+            "visible": true
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "map-05",
+      "group": "map",
+      "title": "set_layer_order moves a layer to the top",
+      "turns": [
+        "用 set_layer_order 把 a 图层排序到最上方"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "set_layer_order",
+              "arguments": {
+                "layer_id": "a",
+                "position": "top"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已把 a 移到最上方。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "order",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "b",
+            "c",
+            "a"
+          ]
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "set_layer_order",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "result",
+          "kind": "toolResult",
+          "name": "set_layer_order",
+          "contains": "\"to_index\": 2"
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "set_layer_order",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "a",
+            "name": "A"
+          },
+          {
+            "fixture": "fixtures/points-6.geojson",
+            "layer_id": "b",
+            "name": "B"
+          },
+          {
+            "fixture": "fixtures/lines-3.geojson",
+            "layer_id": "c",
+            "name": "C"
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "map-06",
+      "group": "map",
+      "title": "remove_layer deletes the layer by id",
+      "turns": [
+        "删除 poi 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "remove_layer",
+              "arguments": {
+                "layer_id": "poi"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "poi 图层已删除。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "len",
+          "value": 0
+        },
+        {
+          "id": "gone",
+          "kind": "store",
+          "path": "layer:poi",
+          "op": "exists",
+          "value": false
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "remove_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "remove_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "set_basemap"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "map-07",
+      "group": "map",
+      "title": "Loading the same fixture twice creates two independent layers",
+      "turns": [
+        "把 fixtures/points-3.geojson 加载为 poi 图层，再用相同的数据加载一个 poi2 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            },
+            {
+              "id": "c2",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi2",
+                "name": "POI2"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "两个图层都已加载。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi",
+            "poi2"
+          ]
+        },
+        {
+          "id": "count0",
+          "kind": "store",
+          "path": "layers[0].data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "count1",
+          "kind": "store",
+          "path": "layers[1].data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "add_layer",
+          "min": 2,
+          "max": 2
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "rpc.ui.map.add_layer",
+          "min": 2,
+          "max": 2
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 2
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson"
+    }
+  ]
+}

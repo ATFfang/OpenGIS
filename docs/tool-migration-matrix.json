@@ -1,0 +1,3677 @@
+{
+  "generated_from": "live ToolRegistry (not grep / old docs)",
+  "counts": {
+    "total_registered": 70,
+    "default_visible": 32,
+    "conditional": 34,
+    "script_only": 1,
+    "forbidden": 3
+  },
+  "consolidated_enabled_by_default": true,
+  "consolidated_actions": [
+    {
+      "consolidated": "inspect_layer",
+      "action": "list",
+      "canonical": "list_layers",
+      "allowed_fields": [],
+      "required_fields": [],
+      "test_id": "t5.inspect_layer.list"
+    },
+    {
+      "consolidated": "inspect_layer",
+      "action": "get",
+      "canonical": "get_layer",
+      "allowed_fields": [
+        "layer_id"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.inspect_layer.get"
+    },
+    {
+      "consolidated": "map_view",
+      "action": "get_state",
+      "canonical": "get_map_state",
+      "allowed_fields": [],
+      "required_fields": [],
+      "test_id": "t5.map_view.get_state"
+    },
+    {
+      "consolidated": "map_view",
+      "action": "fly_to",
+      "canonical": "fly_to",
+      "allowed_fields": [
+        "bbox",
+        "bearing",
+        "duration",
+        "lat",
+        "lng",
+        "pitch",
+        "zoom"
+      ],
+      "required_fields": [],
+      "test_id": "t5.map_view.fly_to"
+    },
+    {
+      "consolidated": "map_view",
+      "action": "zoom_to_layer",
+      "canonical": "zoom_to_layer",
+      "allowed_fields": [
+        "duration",
+        "layer_id",
+        "padding"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.map_view.zoom_to_layer"
+    },
+    {
+      "consolidated": "style_layer",
+      "action": "update",
+      "canonical": "update_layer_style",
+      "allowed_fields": [
+        "border_color",
+        "border_opacity",
+        "border_width",
+        "color",
+        "fill_color",
+        "fill_opacity",
+        "layer_id",
+        "line_color",
+        "line_dasharray",
+        "line_opacity",
+        "line_width",
+        "opacity",
+        "point_color",
+        "point_opacity",
+        "point_size",
+        "visible"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.style_layer.update"
+    },
+    {
+      "consolidated": "style_layer",
+      "action": "label",
+      "canonical": "set_layer_label",
+      "allowed_fields": [
+        "color",
+        "field",
+        "font_size",
+        "halo_color",
+        "halo_width",
+        "layer_id",
+        "visible"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.style_layer.label"
+    },
+    {
+      "consolidated": "style_layer",
+      "action": "filter",
+      "canonical": "set_layer_filter",
+      "allowed_fields": [
+        "attribute_filter",
+        "layer_id"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.style_layer.filter"
+    },
+    {
+      "consolidated": "render_thematic",
+      "action": "aggregate",
+      "canonical": "set_point_aggregation",
+      "allowed_fields": [
+        "aggregation_mode",
+        "color_range",
+        "elevation_scale",
+        "field",
+        "layer_id",
+        "radius_px",
+        "size_m",
+        "statistic"
+      ],
+      "required_fields": [
+        "aggregation_mode",
+        "layer_id"
+      ],
+      "test_id": "t5.render_thematic.aggregate"
+    },
+    {
+      "consolidated": "render_thematic",
+      "action": "scatter",
+      "canonical": "set_scatter_style",
+      "allowed_fields": [
+        "color",
+        "layer_id",
+        "radius_px"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.render_thematic.scatter"
+    },
+    {
+      "consolidated": "render_thematic",
+      "action": "restore",
+      "canonical": "restore_thematic_style",
+      "allowed_fields": [
+        "layer_id"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.render_thematic.restore"
+    },
+    {
+      "consolidated": "render_thematic",
+      "action": "categorized",
+      "canonical": "set_categorized_style",
+      "allowed_fields": [
+        "categories",
+        "colors",
+        "field",
+        "layer_id",
+        "max_categories",
+        "other_color"
+      ],
+      "required_fields": [
+        "field",
+        "layer_id"
+      ],
+      "test_id": "t5.render_thematic.categorized"
+    },
+    {
+      "consolidated": "render_thematic",
+      "action": "graduated",
+      "canonical": "set_graduated_style",
+      "allowed_fields": [
+        "breaks",
+        "classes",
+        "field",
+        "layer_id",
+        "method",
+        "palette"
+      ],
+      "required_fields": [
+        "field",
+        "layer_id"
+      ],
+      "test_id": "t5.render_thematic.graduated"
+    },
+    {
+      "consolidated": "raster",
+      "action": "add",
+      "canonical": "add_raster",
+      "allowed_fields": [
+        "band",
+        "file_path",
+        "max",
+        "min",
+        "name",
+        "opacity",
+        "path",
+        "ramp",
+        "raster_path",
+        "render_mode",
+        "reverse",
+        "stops",
+        "stops_unit"
+      ],
+      "required_fields": [],
+      "test_id": "t5.raster.add"
+    },
+    {
+      "consolidated": "raster",
+      "action": "info",
+      "canonical": "get_raster_info",
+      "allowed_fields": [
+        "layer_id",
+        "path"
+      ],
+      "required_fields": [],
+      "test_id": "t5.raster.info"
+    },
+    {
+      "consolidated": "raster",
+      "action": "style",
+      "canonical": "set_raster_style",
+      "allowed_fields": [
+        "band",
+        "layer_id",
+        "max",
+        "min",
+        "mode",
+        "opacity",
+        "ramp",
+        "reverse",
+        "stops",
+        "stops_unit"
+      ],
+      "required_fields": [
+        "layer_id"
+      ],
+      "test_id": "t5.raster.style"
+    },
+    {
+      "consolidated": "search_files",
+      "action": "glob",
+      "canonical": "glob",
+      "allowed_fields": [
+        "path",
+        "pattern"
+      ],
+      "required_fields": [
+        "path",
+        "pattern"
+      ],
+      "test_id": "t5.search_files.glob"
+    },
+    {
+      "consolidated": "search_files",
+      "action": "grep",
+      "canonical": "grep",
+      "allowed_fields": [
+        "include",
+        "path",
+        "pattern"
+      ],
+      "required_fields": [
+        "include",
+        "path",
+        "pattern"
+      ],
+      "test_id": "t5.search_files.grep"
+    },
+    {
+      "consolidated": "operation",
+      "action": "list",
+      "canonical": "list_operations",
+      "allowed_fields": [
+        "limit",
+        "query"
+      ],
+      "required_fields": [],
+      "test_id": "t5.operation.list"
+    },
+    {
+      "consolidated": "operation",
+      "action": "get",
+      "canonical": "get_operation",
+      "allowed_fields": [
+        "include_code",
+        "max_code_chars",
+        "operation_id"
+      ],
+      "required_fields": [
+        "operation_id"
+      ],
+      "test_id": "t5.operation.get"
+    },
+    {
+      "consolidated": "operation",
+      "action": "validate",
+      "canonical": "validate_operation",
+      "allowed_fields": [
+        "operation_id",
+        "params"
+      ],
+      "required_fields": [
+        "operation_id"
+      ],
+      "test_id": "t5.operation.validate"
+    },
+    {
+      "consolidated": "operation",
+      "action": "run",
+      "canonical": "run_operation",
+      "allowed_fields": [
+        "operation_id",
+        "params",
+        "timeout_seconds"
+      ],
+      "required_fields": [
+        "operation_id",
+        "params"
+      ],
+      "test_id": "t5.operation.run"
+    }
+  ],
+  "rows": [
+    {
+      "old_name": "debug_agent_context",
+      "visibility": "forbidden",
+      "pack": "debug",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "conversation_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max_messages",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max_chars",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "debug_agent_context",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.debug-agent-context",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "query_artifact",
+      "visibility": "conditional",
+      "pack": "data",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "artifact_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "fields",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "default": 0
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 50
+        },
+        {
+          "name": "bbox",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "query_artifact",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.query-artifact",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "bash",
+      "visibility": "forbidden",
+      "pack": "system",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "workdir",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "bash",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:tool:bash",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.bash",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "map_capture",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "map",
+      "input_schema": [
+        {
+          "name": "width_px",
+          "type": "number",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "height_px",
+          "type": "number",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "bounds",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "extent_layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "visible_layers",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "bearing",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "hide_basemap",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "basemap_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "map_capture",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.map-capture",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "map_compose",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "map",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "settings",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layout_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "pages",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "map_compose",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.map-compose",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "inspect_layer",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) inspect_layer",
+      "normalized_action": "inspect_layer",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.inspect-layer",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "map_view",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "bbox",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "bearing",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "lat",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "lng",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "padding",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) map_view",
+      "normalized_action": "map_view",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.map-view",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "style_layer",
+      "visibility": "default_visible",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "border_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "fill_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "fill_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_dasharray",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_size",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "font_size",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "halo_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "halo_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "attribute_filter",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) style_layer",
+      "normalized_action": "style_layer",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.style-layer",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "render_thematic",
+      "visibility": "default_visible",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "aggregation_mode",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color_range",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "elevation_scale",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "radius_px",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "size_m",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "statistic",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "categories",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "colors",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max_categories",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "other_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "breaks",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "classes",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "method",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "palette",
+          "type": "any",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) render_thematic",
+      "normalized_action": "render_thematic",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.render-thematic",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "raster",
+      "visibility": "default_visible",
+      "pack": "raster",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "band",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "file_path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "ramp",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "raster_path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "render_mode",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "reverse",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "stops",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "stops_unit",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) raster",
+      "normalized_action": "raster",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.raster",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "search_files",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "include",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) search_files",
+      "normalized_action": "search_files",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.search-files",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "operation",
+      "visibility": "default_visible",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "action",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "include_code",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max_code_chars",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "params",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "timeout_seconds",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "(new) operation",
+      "normalized_action": "operation",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "n/a",
+      "test_id": "t5.operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "csv_to_geojson",
+      "visibility": "conditional",
+      "pack": "data",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "input_path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "output_path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "lat_column",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "lng_column",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "delimiter",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "csv_to_geojson",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.csv-to-geojson",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "datasource_call",
+      "visibility": "conditional",
+      "pack": "datasource",
+      "group": "datasource",
+      "input_schema": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "params",
+          "type": "string",
+          "required": false,
+          "default": "{}"
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "datasource_call",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.datasource-call",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "add_layer",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "geojson_path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "geojson",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "fill_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "fill_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_dasharray",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_renderer",
+          "type": "enum",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_size",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "add_layer",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.add-layer",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "remove_layer",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "remove_layer",
+      "executor_host": "pi-native-map",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.remove-layer",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "list_layers",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [],
+      "new_entry": "inspect_layer(action=list)",
+      "normalized_action": "inspect_layer(action=list)",
+      "executor_host": "pi-native-map",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> inspect_layer(action=list)",
+      "test_id": "t5.list-layers",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "get_layer",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": "inspect_layer(action=get)",
+      "normalized_action": "inspect_layer(action=get)",
+      "executor_host": "pi-native-map",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> inspect_layer(action=get)",
+      "test_id": "t5.get-layer",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "query_features",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "filter",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "query_features",
+      "executor_host": "pi-native-map",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.query-features",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "fly_to",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "lng",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "lat",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "bearing",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "bbox",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "map_view(action=fly_to)",
+      "normalized_action": "map_view(action=fly_to)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> map_view(action=fly_to)",
+      "test_id": "t5.fly-to",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_map_camera",
+      "visibility": "conditional",
+      "pack": "map_3d",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "lng",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "lat",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "bearing",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "set_map_camera",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.set-map-camera",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "enter_3d_view",
+      "visibility": "conditional",
+      "pack": "map_3d",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "bearing",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "enter_3d_view",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.enter-3d-view",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "exit_3d_view",
+      "visibility": "conditional",
+      "pack": "map_3d",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "exit_3d_view",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.exit-3d-view",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "zoom_to_layer",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "padding",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "map_view(action=zoom_to_layer)",
+      "normalized_action": "map_view(action=zoom_to_layer)",
+      "executor_host": "pi-native-map",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> map_view(action=zoom_to_layer)",
+      "test_id": "t5.zoom-to-layer",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_basemap",
+      "visibility": "forbidden",
+      "pack": "manual_ui",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "basemap_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "set_basemap",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.set-basemap",
+      "exposed_to_agent": false
+    },
+    {
+      "old_name": "set_basemap_visibility",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "visible",
+          "type": "boolean",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "set_basemap_visibility",
+      "executor_host": "pi-native-map",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.set-basemap-visibility",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "get_map_state",
+      "visibility": "default_visible",
+      "pack": "map",
+      "group": "core",
+      "input_schema": [],
+      "new_entry": "map_view(action=get_state)",
+      "normalized_action": "map_view(action=get_state)",
+      "executor_host": "pi-native-map",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> map_view(action=get_state)",
+      "test_id": "t5.get-map-state",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "update_layer_style",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "fill_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "fill_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "line_dasharray",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "border_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_size",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "style_layer(action=update)",
+      "normalized_action": "style_layer(action=update)",
+      "executor_host": "pi-native-map",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> style_layer(action=update)",
+      "test_id": "t5.update-layer-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_point_aggregation",
+      "visibility": "conditional",
+      "pack": "core",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "aggregation_mode",
+          "type": "enum",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "statistic",
+          "type": "enum",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "radius_px",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "size_m",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "elevation_scale",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color_range",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "render_thematic(action=aggregate)",
+      "normalized_action": "render_thematic(action=aggregate)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> render_thematic(action=aggregate)",
+      "test_id": "t5.set-point-aggregation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_scatter_style",
+      "visibility": "conditional",
+      "pack": "core",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "radius_px",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "render_thematic(action=scatter)",
+      "normalized_action": "render_thematic(action=scatter)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> render_thematic(action=scatter)",
+      "test_id": "t5.set-scatter-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "restore_thematic_style",
+      "visibility": "conditional",
+      "pack": "core",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": "render_thematic(action=restore)",
+      "normalized_action": "render_thematic(action=restore)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> render_thematic(action=restore)",
+      "test_id": "t5.restore-thematic-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_graduated_style",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "method",
+          "type": "string",
+          "required": false,
+          "default": "quantile"
+        },
+        {
+          "name": "classes",
+          "type": "number",
+          "required": false,
+          "default": 5
+        },
+        {
+          "name": "palette",
+          "type": "any",
+          "required": false,
+          "default": "viridis"
+        },
+        {
+          "name": "breaks",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "render_thematic(action=graduated)",
+      "normalized_action": "render_thematic(action=graduated)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> render_thematic(action=graduated)",
+      "test_id": "t5.set-graduated-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_categorized_style",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "max_categories",
+          "type": "number",
+          "required": false,
+          "default": 10
+        },
+        {
+          "name": "other_color",
+          "type": "string",
+          "required": false,
+          "default": "#cccccc"
+        },
+        {
+          "name": "colors",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "categories",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "render_thematic(action=categorized)",
+      "normalized_action": "render_thematic(action=categorized)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> render_thematic(action=categorized)",
+      "test_id": "t5.set-categorized-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_extrusion_style",
+      "visibility": "conditional",
+      "pack": "map_3d",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "height_field",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "height_multiplier",
+          "type": "number",
+          "required": false,
+          "default": 1
+        },
+        {
+          "name": "base_field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "enter_3d",
+          "type": "boolean",
+          "required": false,
+          "default": false
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "default": 60
+        },
+        {
+          "name": "bearing",
+          "type": "number",
+          "required": false,
+          "default": -25
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "set_extrusion_style",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.set-extrusion-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_layer_visual_variables",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "size_field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "size_method",
+          "type": "string",
+          "required": false,
+          "default": "quantile"
+        },
+        {
+          "name": "size_classes",
+          "type": "number",
+          "required": false,
+          "default": 5
+        },
+        {
+          "name": "size_range",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "size_values",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "size_breaks",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity_field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity_method",
+          "type": "string",
+          "required": false,
+          "default": "quantile"
+        },
+        {
+          "name": "opacity_classes",
+          "type": "number",
+          "required": false,
+          "default": 5
+        },
+        {
+          "name": "opacity_range",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity_values",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity_breaks",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "sort_field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "sort_order",
+          "type": "string",
+          "required": false,
+          "default": "descending"
+        },
+        {
+          "name": "clear_size",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "clear_opacity",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "clear_sort",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "set_layer_visual_variables",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.set-layer-visual-variables",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_layer_filter",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "attribute_filter",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "style_layer(action=filter)",
+      "normalized_action": "style_layer(action=filter)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> style_layer(action=filter)",
+      "test_id": "t5.set-layer-filter",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_layer_label",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "font_size",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "halo_color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "halo_width",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "style_layer(action=label)",
+      "normalized_action": "style_layer(action=label)",
+      "executor_host": "pi-native-map",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> style_layer(action=label)",
+      "test_id": "t5.set-layer-label",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "highlight_features",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "attribute_filter",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "point_size",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "highlight_features",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.highlight-features",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_layer_order",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "position",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "target_layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "set_layer_order",
+      "executor_host": "pi-native-map",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.set-layer-order",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "update_legend_spec",
+      "visibility": "conditional",
+      "pack": "style",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "labels",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "order",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "update_legend_spec",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.update-legend-spec",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "add_raster",
+      "visibility": "conditional",
+      "pack": "raster",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "raster_path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "file_path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "render_mode",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "ramp",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "band",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "stops",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "stops_unit",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "reverse",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "raster(action=add)",
+      "normalized_action": "raster(action=add)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> raster(action=add)",
+      "test_id": "t5.add-raster",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "get_raster_info",
+      "visibility": "conditional",
+      "pack": "raster",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "raster(action=info)",
+      "normalized_action": "raster(action=info)",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> raster(action=info)",
+      "test_id": "t5.get-raster-info",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "set_raster_style",
+      "visibility": "conditional",
+      "pack": "raster",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "ramp",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "stops",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "stops_unit",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "band",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "reverse",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "raster(action=style)",
+      "normalized_action": "raster(action=style)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> raster(action=style)",
+      "test_id": "t5.set-raster-style",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "edit_file",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "file_path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "old_string",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "new_string",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "replace_all",
+          "type": "boolean",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "edits",
+          "type": "array",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "edit_file",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.edit-file",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "create_directory",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "create_directory",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.create-directory",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "delete_file",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "recursive",
+          "type": "boolean",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "delete_file",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "ask:tool:delete_file",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.delete-file",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "move_file",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "src",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "dst",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "move_file",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.move-file",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "copy_file",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "src",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "dst",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "copy_file",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.copy-file",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "file_exists",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "file_exists",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.file-exists",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "list_directory",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "list_directory",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.list-directory",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "glob",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": "search_files(action=glob)",
+      "normalized_action": "search_files(action=glob)",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> search_files(action=glob)",
+      "test_id": "t5.glob",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "grep",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "include",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": "search_files(action=grep)",
+      "normalized_action": "search_files(action=grep)",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> search_files(action=grep)",
+      "test_id": "t5.grep",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "inspect_dataset",
+      "visibility": "conditional",
+      "pack": "data",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "source",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "artifact_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "layer",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "mode",
+          "type": "enum",
+          "required": false,
+          "default": "sample"
+        },
+        {
+          "name": "sample_size",
+          "type": "number",
+          "required": false,
+          "default": 1000
+        },
+        {
+          "name": "fields",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "include_preview",
+          "type": "boolean",
+          "required": false,
+          "default": false
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "required": false,
+          "default": 42
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "inspect_dataset",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.inspect-dataset",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "list_operations",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "operation(action=list)",
+      "normalized_action": "operation(action=list)",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> operation(action=list)",
+      "test_id": "t5.list-operations",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "get_operation",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "include_code",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "max_code_chars",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "operation(action=get)",
+      "normalized_action": "operation(action=get)",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> operation(action=get)",
+      "test_id": "t5.get-operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "copy_operation_to_workspace",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "overwrite",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "copy_operation_to_workspace",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.copy-operation-to-workspace",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "validate_operation",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "params",
+          "type": "object",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "operation(action=validate)",
+      "normalized_action": "operation(action=validate)",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> operation(action=validate)",
+      "test_id": "t5.validate-operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "run_operation",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "params",
+          "type": "object",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "timeout_seconds",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": "operation(action=run)",
+      "normalized_action": "operation(action=run)",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "legacy alias -> operation(action=run)",
+      "test_id": "t5.run-operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "create_operation",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "input_schema",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "output_schema",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "dependencies",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "overwrite",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "create_operation",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.create-operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "edit_operation",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "code",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "input_schema",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "output_schema",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "dependencies",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "readme",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "edit_operation",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.edit-operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "promote_script_to_operation",
+      "visibility": "conditional",
+      "pack": "operation",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "script_path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "input_schema",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "output_schema",
+          "type": "object",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "dependencies",
+          "type": "array",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "run_id",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "overwrite",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "promote_script_to_operation",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.promote-script-to-operation",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "osm_call",
+      "visibility": "conditional",
+      "pack": "osm",
+      "group": "osm",
+      "input_schema": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "params",
+          "type": "string",
+          "required": false,
+          "default": "{}"
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "osm_call",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.osm-call",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "save_plot",
+      "visibility": "script_only",
+      "pack": "core",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "caption",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "dpi",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "save_plot",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.save-plot",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "read_file",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "file_path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "read_file",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.read-file",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "list_scripts",
+      "visibility": "default_visible",
+      "pack": "code",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "list_scripts",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.list-scripts",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "read_script",
+      "visibility": "default_visible",
+      "pack": "code",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "script_path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "max_chars",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "read_script",
+      "executor_host": "python",
+      "access": "read",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.read-script",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "update_user_instructions",
+      "visibility": "default_visible",
+      "pack": "skill",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "entry",
+          "type": "string",
+          "required": true,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "update_user_instructions",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.update-user-instructions",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "webfetch",
+      "visibility": "conditional",
+      "pack": "web",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "format",
+          "type": "enum",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "webfetch",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.webfetch",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "websearch",
+      "visibility": "conditional",
+      "pack": "web",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "num_results",
+          "type": "number",
+          "required": false,
+          "default": null
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "websearch",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.websearch",
+      "exposed_to_agent": true
+    },
+    {
+      "old_name": "write_file",
+      "visibility": "default_visible",
+      "pack": "file",
+      "group": "core",
+      "input_schema": [
+        {
+          "name": "file_path",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "overwrite",
+          "type": "boolean",
+          "required": false,
+          "default": null
+        }
+      ],
+      "new_entry": null,
+      "normalized_action": "write_file",
+      "executor_host": "python",
+      "access": "write",
+      "authorization_rule": "allow:policy:default",
+      "compatibility_alias": "python callable kept",
+      "test_id": "t5.write-file",
+      "exposed_to_agent": true
+    }
+  ],
+  "schema_stats": {
+    "schema_count_before": 68,
+    "schema_count_after": 46,
+    "schema_chars_before": 58015,
+    "schema_chars_after": 41505,
+    "schema_char_reduction_pct": 28.46
+  }
+}

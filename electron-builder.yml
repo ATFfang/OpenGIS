@@ -6,7 +6,6 @@ directories:
 
 files:
   - "out/**/*"
-  - "resources/icons/**/*"
 
 extraResources:
   - from: "python-backend/"
@@ -22,7 +21,7 @@ extraResources:
   - from: "resources/icons/"
     to: "icons/"
     filter:
-      - "**/*"
+      - "app-icon.png"
 
 win:
   target:

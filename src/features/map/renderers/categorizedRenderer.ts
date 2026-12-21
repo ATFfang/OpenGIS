@@ -70,7 +70,7 @@ export const categorizedRenderer: LayerRenderer = {
 
     const { colorExpr, resolved } = buildCategorized(def)
     // 存入缓存，不再直接修改 def.style
-    categorizedCache.set(def.id, resolved)
+    if (!ctx.isolated) categorizedCache.set(def.id, resolved)
 
     const fillOpacity = def.style.fillOpacity ?? def.style.opacity
     const opacity = compileNumericVisualVariable(def, def.style.opacityVariable, fillOpacity, {
@@ -162,7 +162,7 @@ export const categorizedRenderer: LayerRenderer = {
     const { geomRenderType, mainLayerId } = geomToRenderLayer(def)
     if (!ctx.map.getLayer(mainLayerId)) return
     const { colorExpr, resolved } = buildCategorized(def)
-    categorizedCache.set(def.id, resolved)
+    if (!ctx.isolated) categorizedCache.set(def.id, resolved)
 
     const fillOpacity = def.style.fillOpacity ?? def.style.opacity
     const opacity = compileNumericVisualVariable(def, def.style.opacityVariable, fillOpacity, {
@@ -260,7 +260,7 @@ function geomToRenderLayer(def: MapLayerDefinition): {
  * @param def - 图层定义
  * @returns 包含颜色表达式和解析结果的对象
  */
-function buildCategorized(def: MapLayerDefinition): {
+export function buildCategorized(def: MapLayerDefinition): {
   colorExpr: any
   resolved: Record<string, string>
 } {
@@ -274,9 +274,9 @@ function buildCategorized(def: MapLayerDefinition): {
     colors = autoCategorize(def, cfg.field, cfg.maxCategories ?? 12)
   }
   if (cfg.categories?.length) {
-    const ordered: Record<string, string> = {}
+    const ordered: Record<string, string> = Object.create(null)
     for (const value of cfg.categories) {
-      if (colors[value]) ordered[value] = colors[value]
+      if (Object.prototype.hasOwnProperty.call(colors, value)) ordered[value] = colors[value]
     }
     for (const [value, color] of Object.entries(colors)) {
       if (!(value in ordered)) ordered[value] = color
@@ -324,7 +324,7 @@ function autoCategorize(
     .sort((a, b) => b[1] - a[1])
     .slice(0, maxCategories)
 
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = Object.create(null)
   sorted.forEach(([value], i) => {
     out[value] = DEFAULT_PALETTE[i % DEFAULT_PALETTE.length]
   })

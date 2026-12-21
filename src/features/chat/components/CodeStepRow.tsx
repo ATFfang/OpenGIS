@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -20,24 +20,8 @@ interface CodeStepRowProps {
   onToggleExpand: () => void
 }
 
-// Delay before auto-collapsing a freshly-finished code block. Long enough
-// for the eye to register "done", short enough to feel snappy.
-const AUTO_COLLAPSE_DELAY_MS = 350
 const STREAMING_CODE_RENDER_LIMIT = 12_000
 
-/**
- * CodeStepRow — renders one Python step emitted by the agent runtime.
- *
- * Streaming behaviour:
- *   - While the block is being written (`message.partial === true`), it
- *     is force-expanded so the user can watch the code appear in real
- *     time. The chevron is hidden — the user can't manually collapse a
- *     mid-flight stream.
- *   - The instant the block finishes (`partial` flips to false), we
- *     wait ~AUTO_COLLAPSE_DELAY_MS so the eye can register "done", then
- *     auto-collapse. After that point the chevron returns and the user
- *     can re-expand normally via the parent's expandedRows store.
- */
 export const CodeStepRow = memo(({
   stepNumber = 0,
   scriptPath = '',
@@ -49,32 +33,6 @@ export const CodeStepRow = memo(({
 }: CodeStepRowProps) => {
   const absPath = scriptAbsPath
   const { style: codeTheme } = useChatCodeTheme()
-
-  // Local "expanded for streaming" override. Independent of the parent
-  // expandedRows set so collapsing on stream-end doesn't poison the
-  // user's manual toggle history.
-  const [streamExpanded, setStreamExpanded] = useState<boolean>(isStreaming)
-  const wasStreamingRef = useRef(isStreaming)
-
-  useEffect(() => {
-    if (isStreaming) {
-      // Newly streaming — keep open.
-      setStreamExpanded(true)
-      wasStreamingRef.current = true
-      return
-    }
-    if (wasStreamingRef.current) {
-      // Just finished streaming. Hold the open state for one beat,
-      // then collapse.
-      wasStreamingRef.current = false
-      const t = window.setTimeout(() => {
-        setStreamExpanded(false)
-      }, AUTO_COLLAPSE_DELAY_MS)
-      return () => window.clearTimeout(t)
-    }
-  }, [isStreaming])
-
-  const effectiveExpanded = isStreaming ? true : (streamExpanded || isExpanded)
 
   const handleOpenScript = useCallback(
     async (e: React.MouseEvent) => {
@@ -99,16 +57,6 @@ export const CodeStepRow = memo(({
     [absPath, scriptPath],
   )
 
-  const handleHeaderClick = useCallback(() => {
-    if (isStreaming) return // can't toggle while streaming
-    // Sync our local override to the parent's set so subsequent renders
-    // are consistent, then notify parent.
-    setStreamExpanded(!effectiveExpanded)
-    onToggleExpand()
-  }, [isStreaming, effectiveExpanded, onToggleExpand])
-
-  // Always render the body during streaming, even if code is still empty,
-  // so the user sees the empty editor open up immediately.
   const showBody = code.length > 0 || isStreaming
   const lineCount = code ? code.split('\n').length : 0
   const streamingTruncated = isStreaming && code.length > STREAMING_CODE_RENDER_LIMIT
@@ -146,40 +94,25 @@ export const CodeStepRow = memo(({
 
       {/* Collapsible code body */}
       {showBody && (
-        <div
-          className="bg-bg-tertiary/90 rounded-lg overflow-hidden"
-          style={{ border: '1px solid color-mix(in srgb, var(--border-color) 50%, transparent)' }}
-        >
+        <div className="overflow-hidden rounded-md bg-bg-tertiary/50">
           <button
-            onClick={handleHeaderClick}
-            disabled={isStreaming}
-            className={`w-full flex items-center text-text-muted py-2 px-3 select-none border-none text-left text-[11px] transition-all duration-150 ${
-              isStreaming
-                ? 'cursor-default bg-bg-hover/35'
-                : 'cursor-pointer bg-bg-hover/45 hover:text-text-secondary hover:bg-bg-hover/65'
-            }`}
+            onClick={onToggleExpand}
+            aria-expanded={isExpanded}
+            className="w-full flex cursor-pointer items-center border-none bg-bg-hover/45 px-3 py-2 text-left text-[11px] text-text-muted hover:bg-bg-hover/65 hover:text-text-secondary"
           >
             <span className="mr-2 flex-1 text-left text-[11px] uppercase tracking-wider">
-              {effectiveExpanded ? 'Hide code' : 'Show code'}
+              {isExpanded ? 'Hide code' : 'Show code'}
               {lineCount > 0 && (
                 <span className="text-text-muted/60 normal-case tracking-normal ml-2">
                   ({lineCount} {lineCount === 1 ? 'line' : 'lines'}{stepNumber ? ` · #${stepNumber}` : ''})
                 </span>
               )}
             </span>
-            {!isStreaming && (
-              <span className="transition-transform duration-150">
-                {effectiveExpanded ? (
-                  <ChevronDown className="w-3 h-3 shrink-0" />
-                ) : (
-                  <ChevronRight className="w-3 h-3 shrink-0" />
-                )}
-              </span>
-            )}
+            {isExpanded ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
           </button>
 
-          {effectiveExpanded && (
-            <div style={{ borderTop: '1px solid color-mix(in srgb, var(--border-color) 50%, transparent)' }}>
+          {isExpanded && (
+            <div>
               {isStreaming ? (
                 <pre
                   className="m-0 max-h-[340px] overflow-auto bg-bg-tertiary/65 px-3.5 py-3 font-mono text-[11.75px] leading-[1.58] text-text-primary whitespace-pre"

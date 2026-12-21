@@ -80,7 +80,7 @@ class ToolRuntimeAutoInstallTests(unittest.TestCase):
 
         result = runtime.execute("execute_code", {"code": "import opengis\nprint('x')"})
 
-        self.assertTrue(result.ok)
+        self.assertFalse(result.ok)
         self.assertIn("reserved_platform_import", result.content)
         self.assertIn("registered OpenGIS function tool", result.content)
 

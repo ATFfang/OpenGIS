@@ -12,26 +12,13 @@ from dataclasses import dataclass
 from opengis_backend.tools.registry import RegisteredTool
 
 
-AGENT_EXCLUDED_PACKS = {"layout", "report"}
+AGENT_EXCLUDED_PACKS = {"report"}
 DEFAULT_AGENT_PACKS = {"skill", "file", "code", "map"}
-ALWAYS_AVAILABLE_SCHEMA_NAMES = {"execute_code", "run_script_file"}
-
-_PREFIX_PACKS: tuple[tuple[str, str], ...] = (
-    ("layout_", "layout"),
-    ("academic_", "report"),
-)
 
 _NAME_PACKS: dict[str, str] = {
-    # Report / writing capabilities are now skill-led, not always-on tools.
-    "interactive_snapshot": "report",
-    "write_report_section": "report",
-    "export_report_pdf": "report",
-    "format_references": "report",
-    "generate_abstract": "report",
     # Basemap style is user/UI state, not an autonomous agent default.
     "set_basemap": "manual_ui",
     # Skill and preference control.
-    "load_skill": "skill",
     "update_user_instructions": "skill",
     # File and code.
     "read_file": "file",
@@ -45,6 +32,8 @@ _NAME_PACKS: dict[str, str] = {
     "delete_file": "file",
     "move_file": "file",
     "copy_file": "file",
+    "execute_code": "code",
+    "run_script_file": "code",
     "list_scripts": "code",
     "read_script": "code",
     "bash": "system",
@@ -53,6 +42,8 @@ _NAME_PACKS: dict[str, str] = {
     "get_layer": "map",
     "query_features": "map",
     "get_map_state": "map",
+    "map_capture": "map",
+    "map_compose": "map",
     "add_layer": "map",
     "remove_layer": "map",
     "fly_to": "map",
@@ -90,30 +81,31 @@ _NAME_PACKS: dict[str, str] = {
     "csv_to_geojson": "data",
     "datasource_call": "datasource",
     "osm_call": "osm",
-    "qgis_call": "qgis",
     "webfetch": "web",
     "websearch": "web",
-    # Orchestration.
-    "update_plan": "orchestration",
-    "create_workflow": "workflow",
-    "run_subagent": "subagent",
-    "run_subagents": "subagent",
-    # Workers.
-    "start_worker": "worker",
-    "start_dynamic_map_worker": "worker",
-    "get_worker": "worker",
-    "wait_worker_update": "worker",
-    "restart_worker": "worker",
-    "list_workers": "worker",
-    "pause_worker": "worker",
-    "delete_worker": "worker",
+    "inspect_dataset": "data",
+    # T5 consolidated entries
+    "inspect_layer": "map",
+    "map_view": "map",
+    "style_layer": "style",
+    "render_thematic": "style",
+    "raster": "raster",
+    "search_files": "file",
+    "operation": "operation",
+    "query_artifact": "data",
     # Debug.
     "debug_agent_context": "debug",
 }
 
 _PACK_TRIGGERS: dict[str, tuple[str, ...]] = {
+    "code": ("script", "脚本", ".py"),
+    "file": ("文件", "目录", "file", "folder", "directory", "保存", "导出"),
+    "data": (
+        "csv", "数据", "dataset", "字段", "检查", "inspect", "crs", "坐标系",
+        "缓冲", "buffer", "采样", "预览",
+    ),
     "style": (
-        "style", "symbol", "color", "颜色", "设色", "分层", "分类", "透明", "大小",
+        "style", "样式", "symbol", "线宽", "半径", "填充", "opacity", "label", "filter", "color", "颜色", "设色", "分层", "分类", "透明", "大小",
         "标注", "标签", "过滤", "筛选", "虚线", "排序", "图例", "高亮",
     ),
     "raster": (
@@ -123,17 +115,8 @@ _PACK_TRIGGERS: dict[str, tuple[str, ...]] = {
     "map_3d": (
         "3d", "三维", "拉伸", "高度", "挤出", "camera", "相机", "俯仰", "3dtiles",
     ),
-    "worker": (
-        "worker", "后台", "驻守", "持续", "动态", "实时", "刷新", "流式", "移动",
-    ),
     "operation": (
         "operation", "操作", "原子", "复用", "沉淀", "run_operation", "修复operation",
-    ),
-    "workflow": (
-        "workflow", "工作流", "流程", ".flow", "dag",
-    ),
-    "subagent": (
-        "subagent", "子智能体", "子任务", "并行",
     ),
     "osm": (
         "osm", "openstreetmap", "路网", "poi", "nominatim", "overpass",
@@ -143,9 +126,6 @@ _PACK_TRIGGERS: dict[str, tuple[str, ...]] = {
     ),
     "web": (
         "http", "https", "网页", "搜索", "联网", "下载",
-    ),
-    "qgis": (
-        "qgis", "qgis_call",
     ),
     "debug": (
         "debug", "调试上下文", "token", "cache", "缓存", "上下文",
@@ -162,9 +142,6 @@ class ToolPackDecision:
 
 
 def tool_pack_for_name(name: str, fallback_group: str = "core") -> str:
-    for prefix, pack in _PREFIX_PACKS:
-        if name.startswith(prefix):
-            return pack
     return _NAME_PACKS.get(name, fallback_group or "core")
 
 
@@ -271,7 +248,6 @@ def tool_pack_summary(registered: list[RegisteredTool]) -> dict[str, list[str]]:
 
 __all__ = [
     "AGENT_EXCLUDED_PACKS",
-    "ALWAYS_AVAILABLE_SCHEMA_NAMES",
     "DEFAULT_AGENT_PACKS",
     "ToolPackDecision",
     "agent_tool_decision",

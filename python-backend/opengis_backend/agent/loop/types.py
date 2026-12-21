@@ -13,11 +13,18 @@ class CodeExecResult:
     output: Any = None
     logs: str = ""
     error: str | None = None
+    # Structured failure information. ``error_code`` is one of
+    # PYTHON_ERROR / EXEC_TIMEOUT / CHILD_DIED / RESOURCE_LIMIT / CANCELLED.
+    # ``state_lost`` tells the model that variables from previous calls are no
+    # longer available (a new child generation starts on the next call).
+    error_code: str | None = None
+    state_lost: bool = False
+    generation: int = 0
 
 
 @dataclass
 class AgentStep:
-    """One observable step in an agent or workflow run."""
+    """One observable step in an Pi run."""
 
     step_num: int
     thought: str = ""

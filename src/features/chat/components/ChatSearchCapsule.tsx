@@ -1,9 +1,10 @@
+import { CloseButton } from '@/components/CloseButton'
 import { type RefObject } from 'react'
-import { ArrowUp, ChevronDown, Search, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, Search } from 'lucide-react'
 
 interface ChatSearchCapsuleProps {
   query: string
-  inputRef: RefObject<HTMLInputElement>
+  inputRef: RefObject<HTMLInputElement | null>
   current: number
   total: number
   onQueryChange: (value: string) => void
@@ -26,7 +27,7 @@ export function ChatSearchCapsule({
   const hasResults = total > 0
 
   return (
-    <div className="shrink-0 bg-[var(--chat-bg)] px-3 py-1.5">
+    <div className="shrink-0 px-3 py-1.5">
       <div className="mx-auto flex w-full max-w-[520px] items-center gap-1.5 rounded-full bg-bg-secondary/85 px-2 py-1 shadow-[0_1px_10px_rgba(0,0,0,0.08)] ring-1 ring-black/5 dark:ring-white/5">
         <Search className="h-3.5 w-3.5 shrink-0 text-text-muted" />
         <input
@@ -69,14 +70,11 @@ export function ChatSearchCapsule({
         >
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
-        <button
+        <CloseButton
           type="button"
           onClick={onClose}
-          className="flex h-6 w-6 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-bg-hover hover:text-text-primary"
-          title="关闭"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+          size="compact"
+        />
       </div>
     </div>
   )

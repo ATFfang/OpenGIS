@@ -16,7 +16,8 @@ export interface PersistedMapView {
 const MAP_VIEW_FILE = '.opengis/map-view.json'
 const DEBOUNCE_MS = 300
 
-let _pendingTimer: ReturnType<typeof setTimeout> | null = null
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+const writes = new Map<string, Promise<void>>()
 
 function getMapViewFilePath(workspacePath: string): string {
   const base = workspacePath.replace(/\\/g, '/')
@@ -53,10 +54,11 @@ function parseMapView(raw: unknown): PersistedMapView | null {
 export async function loadMapView(
   workspacePath: string | null,
 ): Promise<PersistedMapView | null> {
-  if (!workspacePath || !window.electronAPI) return null
+  if (!workspacePath || !globalThis.window?.electronAPI) return null
 
   try {
-    const result = await window.electronAPI.readFile(getMapViewFilePath(workspacePath))
+    await writes.get(workspacePath)
+    const result = await window.electronAPI!.readFile(getMapViewFilePath(workspacePath))
     if (!result?.success || !result.content) return null
     return parseMapView(JSON.parse(result.content))
   } catch {
@@ -68,36 +70,35 @@ export function persistMapView(
   workspacePath: string | null,
   viewState: PersistedMapView,
 ): void {
-  if (!workspacePath || !window.electronAPI) return
+  if (!workspacePath || !globalThis.window?.electronAPI) return
 
-  if (_pendingTimer) clearTimeout(_pendingTimer)
-  _pendingTimer = setTimeout(() => {
-    _pendingTimer = null
-    void _writeMapView(workspacePath, viewState)
-  }, DEBOUNCE_MS)
+  clearTimeout(timers.get(workspacePath))
+  timers.set(workspacePath, setTimeout(() => {
+    timers.delete(workspacePath)
+    void flushMapView(workspacePath, viewState)
+  }, DEBOUNCE_MS))
 }
 
-export async function flushMapView(
-  workspacePath: string | null,
-  viewState: PersistedMapView,
-): Promise<void> {
-  if (!workspacePath || !window.electronAPI) return
-  if (_pendingTimer) {
-    clearTimeout(_pendingTimer)
-    _pendingTimer = null
-  }
-  await _writeMapView(workspacePath, viewState)
+export async function flushMapView(workspacePath: string | null, viewState: PersistedMapView): Promise<void> {
+  if (!workspacePath || !globalThis.window?.electronAPI) return
+  clearTimeout(timers.get(workspacePath))
+  timers.delete(workspacePath)
+  const pending = (writes.get(workspacePath) ?? Promise.resolve()).then(() => _writeMapView(workspacePath, viewState))
+  writes.set(workspacePath, pending)
+  await pending
+  if (writes.get(workspacePath) === pending) writes.delete(workspacePath)
 }
 
 async function _writeMapView(
   workspacePath: string,
   viewState: PersistedMapView,
 ): Promise<void> {
-  if (!window.electronAPI) return
+  const api = globalThis.window?.electronAPI
+  if (!api) return
   try {
-    await window.electronAPI.ensureDirectory(getOpengisDir(workspacePath))
+    await api.ensureDirectory(getOpengisDir(workspacePath))
     const payload = JSON.stringify({ version: 1, viewState }, null, 2)
-    await window.electronAPI.writeFile(getMapViewFilePath(workspacePath), payload)
+    await api.writeFile(getMapViewFilePath(workspacePath), payload, true)
   } catch (e) {
     console.error('[mapViewPersistence] 写入地图视口失败:', e)
   }

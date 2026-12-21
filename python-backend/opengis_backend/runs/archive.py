@@ -298,15 +298,13 @@ class RunArchive:
         self,
         *,
         usage: dict[str, Any] | None = None,
-        prompt_cache: dict[str, Any] | None = None,
         telemetry: dict[str, Any] | None = None,
         request: dict[str, Any] | None = None,
     ) -> None:
-        """Append one provider-turn usage record for token/cache diagnostics."""
+        """Append one provider-turn usage record for token diagnostics."""
         entry = {
             "run_id": self.run_id,
             "usage": usage or {},
-            "prompt_cache": prompt_cache or {},
             "telemetry": telemetry or {},
             "request": request or {},
             "ts": datetime.now().isoformat(timespec="seconds"),
@@ -319,7 +317,6 @@ class RunArchive:
             if isinstance(usage_data, dict):
                 self._meta["llm_total_tokens"] = int(self._meta.get("llm_total_tokens", 0)) + int(usage_data.get("total_tokens") or 0)
                 self._meta["llm_prompt_tokens"] = int(self._meta.get("llm_prompt_tokens", 0)) + int(usage_data.get("prompt_tokens") or usage_data.get("input_tokens") or 0)
-                self._meta["llm_cached_tokens"] = int(self._meta.get("llm_cached_tokens", 0)) + int(usage_data.get("cached_tokens") or 0)
             self._flush_meta()
         except Exception:
             logger.exception("record_llm_usage failed for run=%s", self.run_id)

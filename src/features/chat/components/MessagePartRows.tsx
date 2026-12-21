@@ -1,5 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { useT } from '@/i18n'
+import { GlassLayer } from '@/components/liquid-glass/glass-layer'
+import { useIsDarkTheme } from '@/lib/useIsDarkTheme'
 export function dirname(path: string): string {
   const normalized = path.replace(/\\/g, '/')
   const idx = normalized.lastIndexOf('/')
@@ -13,6 +15,9 @@ export function markdownBaseDirFor(baseDir?: string, files?: string[]): string |
   return undefined
 }
 
+/** Subtle glass for the user bubble: keep it close to the old translucent bubble. */
+const USER_BUBBLE_OPTICS = { inner: 0.18, bevel: 0.3, reflection: 0.24, caustic: 0.22, rim: 0.3, rimWidth: 0.5 }
+
 export function UserMessageRow({
   text,
   files,
@@ -22,9 +27,11 @@ export function UserMessageRow({
   files?: string[]
   images?: string[]
 }) {
+  const isDark = useIsDarkTheme()
   return (
     <div
-      className="px-4 py-2.5 rounded-2xl rounded-tr-sm text-[13px] shadow-sm bg-accent-primary/15 border border-accent-primary/25"
+      data-glass-host={isDark ? undefined : ''}
+      className="user-bubble-glass relative px-4 py-2.5 rounded-2xl rounded-tr-sm text-[13px] shadow-sm"
       style={{
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
@@ -32,6 +39,7 @@ export function UserMessageRow({
         maxWidth: '100%',
       }}
     >
+      {!isDark && <GlassLayer material="tinted" swell={false} pull={false} optics={USER_BUBBLE_OPTICS} />}
       <span className="block text-text-primary leading-relaxed">{text}</span>
       {files && files.length > 0 && (
         <div className="flex gap-1.5 mt-2 flex-wrap">

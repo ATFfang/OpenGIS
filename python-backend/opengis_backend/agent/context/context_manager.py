@@ -1,20 +1,4 @@
-"""
-Context manager for the custom agent loop.
-
-Manages conversation history with automatic compression to stay within
-the LLM's context window. Strategies:
-
-1. **Sliding window**: always keep the last N messages in full.
-2. **Summarization**: compress older messages into a compact summary
-   using the LLM itself (deferred to a lightweight model call).
-3. **Output truncation**: long code outputs are truncated with [...].
-4. **Token budget**: hard cap on total estimated context tokens.
-
-References:
-- Claude Code: sliding window + auto-summarize older turns
-- OpenHands/OpenDevin: conversation compressor with LLM summaries
-- LangGraph: checkpoint-based memory with configurable windows
-"""
+"""Conversation archive, Pi checkpoints and provider-safe history views."""
 
 from __future__ import annotations
 
@@ -23,13 +7,11 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from opengis_backend.agent.context.file_reread import build_reread_message, track_recent_file_edit
 from opengis_backend.agent.context.provider_projector import (
     ProviderContextProjector,
     ProviderProjectionConfig,
 )
 from opengis_backend.agent.context.provider_request import ProviderRequest, ProviderRequestBuilder
-from opengis_backend.agent.context.summarizer import llm_summarize, simple_summarize
 from opengis_backend.agent.context.token_utils import (
     CHARS_PER_TOKEN,
     estimate_messages_tokens,
@@ -50,7 +32,7 @@ _PRUNE_PROTECTED_TOOLS = frozenset({
 
 @dataclass
 class ContextManager:
-    """Manages conversation history with automatic compression.
+    """Persists conversation history and Pi checkpoints.
 
     Usage::
 
@@ -67,11 +49,7 @@ class ContextManager:
     # Total context budget in estimated tokens.
     token_budget: int = 100_000
 
-    # Trigger compression when estimated tokens exceed this fraction
-    # of the budget.
-    compress_threshold: float = 0.80
-
-    # Always keep the last N messages in full (never compressed).
+    # Protected recent entries for explicit output pruning.
     keep_recent: int = 8
 
     # Maximum characters for a single code output before truncation.
@@ -82,10 +60,6 @@ class ContextManager:
 
     # Whether to enable token-based pruning (default: True)
     use_token_based_pruning: bool = True
-
-    # Cached token count of the system prompt (set by build_messages).
-    # Included in should_compress() so the budget accounts for the prompt.
-    _system_prompt_tokens: int = field(default=0, init=False)
 
     # Hard cap (in estimated tokens) for any SINGLE tool-result message,
     # even when it sits inside the protected ``keep_recent`` window. A
@@ -110,21 +84,12 @@ class ContextManager:
 
     # The conversation history. Each entry is a standard chat message
     # dict: {"role": "user"|"assistant"|"system", "content": str}.
-    messages: list[dict[str, str]] = field(default_factory=list)
+    messages: list[dict[str, Any]] = field(default_factory=list)
 
-    # Compressed summary of older messages (if any). Prepended to the
-    # context as a system message when building the final messages list.
+    # Pi summary and first preserved transcript entry. Raw messages stay on disk.
     _summary: Optional[str] = None
 
-    # Index into self.messages: everything before this index has been
-    # summarized and can be dropped from the full context.
     _summary_cutoff: int = 0
-
-    # For Gap #2: Track recently edited files
-    _recently_edited_files: list[str] = field(default_factory=list)
-
-    # Maximum file size to re-read (single file)
-    max_file_chars_for_reread: int = 5000
 
     # ── Serialization ─────────────────────────────────────────────────
 
@@ -132,7 +97,7 @@ class ContextManager:
         """Serialize the context state to a JSON-safe dict.
 
         Only persists the fields needed to restore the conversation:
-        messages, summary, summary_cutoff, and recently_edited_files.
+        messages, summary, and summary_cutoff.
         Configuration fields (token_budget, etc.) are NOT persisted —
         they come from the constructor defaults.
         """
@@ -140,7 +105,6 @@ class ContextManager:
             "messages": self.messages,
             "summary": self._summary,
             "summary_cutoff": self._summary_cutoff,
-            "recently_edited_files": list(self._recently_edited_files),
         }
 
     @classmethod
@@ -153,7 +117,6 @@ class ContextManager:
         ctx.messages = data.get("messages", [])
         ctx._summary = data.get("summary")
         ctx._summary_cutoff = data.get("summary_cutoff", 0)
-        ctx._recently_edited_files = data.get("recently_edited_files", [])
         return ctx
 
     # ── Public API ──────────────────────────────────────────────────────
@@ -300,6 +263,7 @@ class ContextManager:
         projection_limits: Any | None = None,
         stable_system_sections: list[tuple[str, str]] | None = None,
         dynamic_tail_sections: list[tuple[str, str]] | None = None,
+        pi_history: bool = False,
     ) -> ProviderRequest:
         """Assemble the canonical provider request (the single assembler).
 
@@ -322,9 +286,6 @@ class ContextManager:
         cache prefix is not broken at the top of the request.
         """
         builder = ProviderRequestBuilder()
-        # Cache system prompt token count for should_compress().
-        self._system_prompt_tokens = estimate_tokens(system_prompt)
-
         # ── STABLE PREFIX ──────────────────────────────────────────────
         builder.add_system_text(
             id="system.base",
@@ -349,7 +310,7 @@ class ContextManager:
                 stability="session_static",
                 cache_policy="cacheable",
             )
-        if self._summary:
+        if self._summary and not pi_history:
             summary = (
                 self._strip_workflow_summary(self._summary)
                 if exclude_workflow_context
@@ -376,11 +337,25 @@ class ContextManager:
             make_pruned_placeholder=self._make_pruned_placeholder,
             is_workflow_context_message=self._is_workflow_context_message,
         )
-        history = projector.project_live_messages(
-            self.messages,
-            summary_cutoff=self._summary_cutoff,
-            exclude_workflow_context=exclude_workflow_context,
-        )
+        if pi_history:
+            # Preserve archive offsets even when filtering legacy entries.
+            history = []
+            for index in range(self._summary_cutoff, len(self.messages)):
+                raw = self.messages[index]
+                if exclude_workflow_context and self._is_workflow_context_message(raw):
+                    continue
+                msg = projector.message_for_provider(raw, project=False)
+                msg["_offset"] = index
+                if raw.get("role") == "tool":
+                    msg["isError"] = bool((raw.get("_meta") or {}).get("had_error"))
+                history.append(msg)
+            history = projector.ensure_tool_protocol(history)
+        else:
+            history = projector.project_live_messages(
+                self.messages,
+                summary_cutoff=self._summary_cutoff,
+                exclude_workflow_context=exclude_workflow_context,
+            )
         builder.add_section(
             id="context.history",
             kind="history",
@@ -398,6 +373,9 @@ class ContextManager:
                 stability="turn_dynamic",
                 cache_policy="none",
             )
+        if pi_history:
+            # The Pi transcript already includes goals, failures and layer state.
+            return builder.build()
         runtime_anchor = self._build_runtime_anchor_message(exclude_workflow_context=exclude_workflow_context)
         if runtime_anchor:
             builder.add_system_text(
@@ -447,121 +425,19 @@ class ContextManager:
             projection_limits=projection_limits,
         ).messages
 
-    def should_compress(self) -> tuple[bool, str]:
-        """Check if compression should trigger.
-
-        Returns:
-            (should_compress, reason)
-        """
-        live = self.messages[self._summary_cutoff:]
-        estimated = estimate_messages_tokens(live) + self._system_prompt_tokens
-        threshold = int(self.token_budget * self.compress_threshold)
-
-        if estimated > threshold:
-            return True, f"Token count ({estimated}, incl. prompt {self._system_prompt_tokens}) exceeded threshold ({threshold})"
-
-        # Check tool result ratio
-        tool_result_tokens = sum(
-            estimate_tokens(m.get("content", "")) 
-            for m in live 
-            if self._is_tool_result(m)
-        )
-        if tool_result_tokens > threshold * 0.6:
-            return True, f"Tool results ({tool_result_tokens} tokens) dominating context"
-
-        return False, ""
-
-    def compress(self, llm_call: Any = None) -> None:
-        """Compress older messages into a summary.
-
-        If ``llm_call`` is provided (a callable that takes messages and
-        returns a string), we use the LLM to generate a high-quality
-        summary. Otherwise we fall back to a simple concatenation-based
-        summary.
-
-        The most recent ``keep_recent`` messages are never compressed.
-        """
-        live = self.messages[self._summary_cutoff:]
-        if len(live) <= self.keep_recent:
-            # Nothing to compress — all messages are "recent".
-            return
-
-        # Split: older messages to summarize, recent to keep.
-        to_summarize = live[:-self.keep_recent]
-
-        # OpenCode-style: prune old tool outputs to free context space.
-        self._prune_outputs()
-
-        # Track whether the LLM-based anchored merge actually succeeded.
-        # On failure we must NOT replace the existing anchored summary with
-        # a lossy simple-concat one (that would silently drop the merged
-        # history accumulated over previous compactions).
-        llm_merge_ok = False
-        if llm_call is not None:
-            try:
-                summary = llm_summarize(
-                    to_summarize,
-                    llm_call,
-                    previous_summary=self._summary,
-                    is_tool_result=self._is_tool_result,
-                )
-                if summary and summary.strip():
-                    llm_merge_ok = True
-                else:
-                    logger.warning("LLM summarization returned empty, falling back to simple")
-                    summary = simple_summarize(to_summarize)
-            except Exception:
-                logger.warning("LLM summarization failed, falling back to simple")
-                summary = simple_summarize(to_summarize)
-        else:
-            summary = simple_summarize(to_summarize)
-
-        # Anchored merge (Gap #1): when the LLM merge succeeded, the new
-        # summary already INCLUDES the previous one (we passed it inside
-        # a <previous-summary> block). Replace, don't concatenate, to
-        # prevent unbounded growth across multiple compactions.
-        #
-        # When the LLM merge FAILED (#5 fix), we fell back to a simple
-        # concat summary that does NOT contain the previous anchored
-        # summary — so we must APPEND it to preserve earlier history
-        # instead of overwriting and losing it.
-        if llm_merge_ok:
-            self._summary = summary
-        elif self._summary:
-            self._summary = self._summary + "\n\n---\n\n" + summary
-        else:
-            self._summary = summary
-
-        # Advance the cutoff: everything before the kept messages is now
-        # represented by the summary.
-        self._summary_cutoff = len(self.messages) - self.keep_recent
-
-        logger.info(
-            "Context compressed: %d messages summarized, %d kept live, "
-            "summary length=%d chars",
-            len(to_summarize),
-            self.keep_recent,
-            len(self._summary),
-        )
-
-        # Gap #2: Re-read recently edited files after compression
-        reread_msg = build_reread_message(
-            self._recently_edited_files,
-            max_chars=self.max_file_chars_for_reread,
-        )
-        if reread_msg:
-            self.messages.append({
-                "role": "system",
-                "content": reread_msg,
-            })
-            logger.info("Re-read recently edited files after compression")
+    def apply_pi_checkpoint(self, summary: str, cutoff: int) -> None:
+        """Advance the archive cursor only after a successful Pi summary."""
+        if not summary.strip() or not self._summary_cutoff < cutoff < len(self.messages):
+            raise ValueError("Invalid Pi checkpoint")
+        if self.messages[cutoff].get("role") == "tool":
+            raise ValueError("Pi checkpoint split a tool transaction")
+        self._summary, self._summary_cutoff = summary, cutoff
 
     def reset(self) -> None:
         """Clear all history and summaries."""
         self.messages.clear()
         self._summary = None
         self._summary_cutoff = 0
-        self._recently_edited_files.clear()
 
     @property
     def total_messages(self) -> int:
@@ -856,11 +732,6 @@ class ContextManager:
 
         return saved_tokens
 
-    # ─── Gap #2: File re-reading after compression ───
-
-    def track_file_edit(self, file_path: str) -> None:
-        """Record that a file was edited."""
-        track_recent_file_edit(self._recently_edited_files, file_path)
 
 
 def _operation_label_from_tool_payload(tool_name: str, data: dict[str, Any]) -> str:

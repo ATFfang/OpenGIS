@@ -1,0 +1,92 @@
+{
+  "id": "project_raster",
+  "name": "栅格重投影",
+  "version": "1.0.0",
+  "revision": 1,
+  "schema_version": "1.0",
+  "status": "validated",
+  "description": "转换栅格投影和网格，可指定像元大小与重采样方法。",
+  "entry": "main.py",
+  "toolbox": {
+    "category": "raster",
+    "subcategory": "projection",
+    "preference_keys": [
+      "resampling"
+    ]
+  },
+  "runtime": {
+    "language": "python",
+    "python": ">=3.11",
+    "dependencies": [
+      "geopandas>=0.14",
+      "shapely>=2.0",
+      "pyproj>=3.6",
+      "rasterio>=1.3",
+      "numpy",
+      "pandas"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_path": {
+        "description": "项目内输入数据文件",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "target_crs": {
+        "description": "target_crs",
+        "type": "string",
+        "minLength": 1
+      },
+      "cell_size": {
+        "description": "目标坐标单位下的像元大小",
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "resampling": {
+        "description": "resampling",
+        "type": "string",
+        "enum": [
+          "nearest",
+          "bilinear",
+          "cubic",
+          "average",
+          "mode"
+        ]
+      }
+    },
+    "required": [
+      "input_path",
+      "target_crs"
+    ],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "success",
+      "output_path",
+      "output_kind"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "output_path": {
+        "type": "string"
+      },
+      "output_kind": {
+        "type": "string",
+        "enum": [
+          "raster",
+          "vector",
+          "table"
+        ]
+      }
+    }
+  },
+  "provenance": {
+    "reference": "https://pro.arcgis.com/en/pro-app/latest/tool-reference/data-management/project-raster.htm"
+  }
+}

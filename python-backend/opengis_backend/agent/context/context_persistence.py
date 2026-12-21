@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -52,7 +54,11 @@ def save_context(workspace: str, conversation_id: str, ctx: ContextManager) -> N
             "has_summary": ctx._summary is not None,
         }
 
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        # Atomic replace in the same directory: a crash cannot leave a
+        # half-written archive that would corrupt the committed revision.
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
         logger.debug("Context saved: %s (%d messages)", conversation_id, len(ctx.messages))
     except Exception as e:
         logger.warning("Failed to save context for %s: %s", conversation_id, e)

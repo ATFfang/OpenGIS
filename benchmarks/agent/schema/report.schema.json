@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opengis.local/bench/agent/report.v1.schema.json",
+  "title": "OpenGIS agent benchmark report (schema v1)",
+  "type": "object",
+  "required": [
+    "schemaVersion", "label", "mode", "generatedAt", "environment",
+    "cases", "summary"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "opengis.agent-bench.report.v1" },
+    "runnerVersion": { "type": "string" },
+    "label": { "type": "string" },
+    "mode": { "enum": ["replay", "desktop", "live"] },
+    "generatedAt": { "type": "string" },
+    "seed": { "type": "integer" },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "os": { "type": "string" },
+        "machine": { "type": "string" },
+        "node": { "type": "string" },
+        "python": { "type": "string" },
+        "electron": { "type": "string" },
+        "model": { "type": "object" },
+        "temperature": { "type": ["number", "null"] },
+        "dataHash": { "type": "string" },
+        "caseSetHash": { "type": "string" },
+        "runnerVersion": { "type": "string" },
+        "gitHead": { "type": "string" },
+        "sourceFingerprint": { "type": "string" }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "group", "status", "assertions", "trace"],
+        "properties": {
+          "id": { "type": "string" },
+          "group": { "type": "string" },
+          "status": { "enum": ["passed", "failed", "error", "skipped", "unverified"] },
+          "assertions": { "type": "array" },
+          "failure": { "type": ["object", "null"] },
+          "timingsMs": { "type": "object" },
+          "tokens": { "type": "object" },
+          "trace": { "type": "object" }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["planned", "executed", "passed", "failed", "unexecuted"],
+      "properties": {
+        "planned": { "type": "integer" },
+        "executed": { "type": "integer" },
+        "passed": { "type": "integer" },
+        "failed": { "type": "integer" },
+        "unexecuted": { "type": "integer" },
+        "passRateAllPlanned": { "type": ["number", "null"] },
+        "passRateExecuted": { "type": ["number", "null"] },
+        "byGroup": { "type": "object" },
+        "latency": { "type": "object" },
+        "repeats": { "type": "object" },
+        "unexecutedCases": { "type": "array" }
+      }
+    },
+    "sanitization": { "type": "object" }
+  }
+}

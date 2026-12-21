@@ -1,11 +1,42 @@
+import { restoreDeckStyle, thematicMode } from '@/services/geo/styleNormalization';
+import { mapEngine } from '@/features/map/engine/MapEngine';
+import { supportsDeckScatter } from '@/features/map/engine/DeckLayerManager';
+import { Color } from '@maplibre/maplibre-gl-style-spec';
 import type { RpcHandler } from '../../registry';
 import { RpcError } from '../../errors';
 import { parseParams } from '../_util';
 import { hydrateMapLayersForRpc, useMapStore } from '@/stores/mapStore';
 import { getDefaultStyle, normalizeMapColor, resolveVectorGeoJSON, type CategorizedClassification, type ExtrusionSettings, type GeoJSONFeature, type GraduatedClassification, type LayerStyle, type MapLayerDefinition, type NumericVisualVariable, type ParsedVectorData, type SortVisualVariable } from '@/services/geo';
 import { bboxToTuple, computeBBox, detectGeometryType } from '../_map_util';
-import { GetLegendSpecSchema, HighlightFeaturesSchema, SetLayerFilterSchema, SetLayerLabelSchema, SetLayerOrderSchema, SetLayerRendererSchema, SetLayerStyleSchema, SetLayerVisibilitySchema, UpdateLegendSpecSchema, UpdateVisualVariablesSchema } from '../schemas';
+import { type LayerAppearance, UpdateLayerStyleSchema, GetLegendSpecSchema, HighlightFeaturesSchema, SetLayerFilterSchema, SetLayerLabelSchema, SetLayerOrderSchema, SetLayerRendererSchema, SetLayerStyleSchema, SetLayerVisibilitySchema, UpdateLegendSpecSchema, UpdateVisualVariablesSchema } from '../schemas';
 import { applyPaintToLayerStyle, ensureFullVectorLayer, estimateGeoJSONBytes, matchesAttributes } from './shared';
+
+export function resolveAppearance(patch: LayerAppearance, renderer: LayerStyle['renderType'], geometryType: string): Partial<LayerStyle> {
+  const thematic = renderer === 'graduated' || renderer === 'categorized';
+  const geometry = geometryType.toLowerCase();
+  const point = geometry.includes('point') || renderer === 'circle';
+  const line = geometry.includes('line') || renderer === 'line';
+  const fill = geometry.includes('polygon') || renderer === 'fill';
+  const applied: Partial<LayerStyle> = {};
+  const color = (point ? patch.point_color : line ? patch.line_color : patch.fill_color) ?? patch.color;
+  const opacity = (point ? patch.point_opacity : line ? patch.line_opacity : patch.fill_opacity) ?? patch.opacity;
+  if (color !== undefined && !thematic) applied.color = normalizeColor(color, 'color');
+  if (opacity !== undefined) {
+    if (fill) applied.fillOpacity = opacity;
+    else applied.opacity = opacity;
+  }
+  const stroke = patch.border_color ?? patch.line_color ?? (line ? color : undefined);
+  const strokeWidth = patch.border_width ?? patch.line_width;
+  const strokeOpacity = patch.border_opacity ?? patch.line_opacity ?? (line ? opacity : undefined);
+  if (stroke !== undefined && !(line && thematic)) applied.strokeColor = normalizeColor(stroke, 'border_color');
+  if (strokeWidth !== undefined) applied.strokeWidth = strokeWidth;
+  if (strokeOpacity !== undefined) applied.strokeOpacity = strokeOpacity;
+  if (point && patch.point_size !== undefined) applied.radius = patch.point_size;
+  if (patch.line_dasharray) applied.lineDasharray = patch.line_dasharray;
+  return applied;
+}
+
+const DEFAULT_AGGREGATION_PALETTE = ['#ffffb2', '#fed976', '#feb24c', '#fd8d3c', '#f03b20', '#bd0026'];
 
 export const styleHandlers: Record<string, RpcHandler> = {
   'rpc.ui.map.set_layer_renderer': async (params) => {
@@ -23,12 +54,83 @@ export const styleHandlers: Record<string, RpcHandler> = {
         { method: 'rpc.ui.map.set_layer_renderer' },
       );
     }
+    if (parsed.renderer === 'deck-restore') {
+      const restored = restoreDeckStyle(layer.style);
+      if (!restored) {
+        throw RpcError.invalidParams('Layer has no deck.gl style to restore', { layer_id: layer.id });
+      }
+      store.updateLayerStyle(layer.id, restored);
+      return { layer_id: layer.id, renderer: restored.renderType };
+    }
     if (layer.data.kind === 'vector') {
       layer = await ensureFullVectorLayer(layer);
     }
 
+    if (parsed.renderer === 'deck-scatter' || parsed.renderer === 'deck-aggregation') {
+      const current = layer;
+      if (layer.data.kind !== 'vector' || !supportsDeckScatter(layer.data)) {
+        throw RpcError.invalidParams('deck.gl scatter requires a full Point dataset with valid coordinates', { layer_id: layer.id });
+      }
+      let aggregation: LayerStyle['deckAggregation'];
+      let color = layer.style.color;
+      if (parsed.renderer === 'deck-aggregation') {
+        if (!parsed.aggregation) {
+          throw RpcError.invalidParams('Point aggregation configuration is required', { layer_id: layer.id });
+        }
+        const { field, operation, palette, ...config } = parsed.aggregation;
+        if (operation !== 'count') {
+          if (!field) throw RpcError.invalidParams('Sum and mean require a numeric field', { layer_id: layer.id });
+          ensureNumericField(layer, field, 'aggregation.field');
+        }
+        const colors = (palette ?? DEFAULT_AGGREGATION_PALETTE).map(value => normalizeColor(value, 'aggregation.palette'));
+        if (colors.some(value => !Color.parse(value))) {
+          throw RpcError.invalidParams('Invalid aggregation palette', { layer_id: layer.id });
+        }
+        aggregation = { ...config, operation, field: operation === 'count' ? undefined : field, palette: colors };
+      } else if (parsed.scatter?.color !== undefined) {
+        color = normalizeColor(parsed.scatter.color, 'scatter.color');
+        if (!Color.parse(color)) throw RpcError.invalidParams('Invalid scatter color', { layer_id: layer.id });
+      }
+      try {
+        await mapEngine.prepareDeck(Boolean(aggregation));
+      } catch (error) {
+        throw RpcError.internal(String(error), { layer_id: layer.id });
+      }
+      if (useMapStore.getState().getLayerById(layer.id) !== current) {
+        throw RpcError.invalidParams('Layer changed while deck.gl was loading', { layer_id: layer.id });
+      }
+      if (aggregation) {
+        store.updateLayerStyle(layer.id, {
+          renderType: 'deck-aggregation',
+          deckAggregation: aggregation,
+          deckPreviousStyle: layer.style.deckPreviousStyle ?? layer.style,
+          categorized: undefined, graduated: undefined, legend: undefined,
+          sizeVariable: undefined, opacityVariable: undefined, sortVariable: undefined,
+        });
+        if (aggregation.mode === 'heatmap-3d' && store.viewState.pitch < 25) {
+          mapEngine.setCamera({ pitch: 50, duration: 450 });
+        }
+        return { layer_id: layer.id, renderer: 'deck-aggregation', status: 'accepted', aggregation };
+      }
+      const radius = parsed.scatter?.radiusPx ?? (layer.style.renderType === 'deck-scatter' ? layer.style.radius : 4);
+      store.updateLayerStyle(layer.id, {
+        renderType: 'deck-scatter',
+        deckAggregation: undefined,
+        deckPreviousStyle: layer.style.deckPreviousStyle ?? layer.style,
+        color, radius,
+        categorized: thematicMode(layer.style) === 'categorized' ? layer.style.categorized : undefined,
+        graduated: thematicMode(layer.style) === 'graduated' ? layer.style.graduated : undefined,
+        sizeVariable: undefined, opacityVariable: undefined, sortVariable: undefined,
+      });
+      return { layer_id: layer.id, renderer: 'deck-scatter', status: 'accepted', radius_px: radius, color };
+    }
+
+    const keepDeck = layer.style.renderType === 'deck-scatter' &&
+      (parsed.renderer === 'categorized' || parsed.renderer === 'graduated');
     const nextStyle: Partial<LayerStyle> = {
-      renderType: parsed.renderer,
+      renderType: keepDeck ? 'deck-scatter' : parsed.renderer,
+      deckPreviousStyle: keepDeck ? layer.style.deckPreviousStyle : undefined,
+      deckAggregation: undefined,
       graduated: undefined,
       categorized: undefined,
       cluster: undefined,
@@ -90,14 +192,37 @@ export const styleHandlers: Record<string, RpcHandler> = {
     store.updateLayerStyle(parsed.layer_id, nextStyle);
     return {
       layer_id: parsed.layer_id,
-      renderer: parsed.renderer,
+      renderer: nextStyle.renderType,
       graduated: nextStyle.graduated ?? null,
+      ...(nextStyle.graduated?.method === 'jenks' ? {
+        effective_break_method: 'quantile',
+        warning: 'Jenks currently uses quantile breaks',
+      } : {}),
       categorized: nextStyle.categorized ?? null,
       size_variable: nextStyle.sizeVariable ?? null,
       opacity_variable: nextStyle.opacityVariable ?? null,
       sort_variable: nextStyle.sortVariable ?? null,
       extrusion: nextStyle.extrusion ?? null,
     };
+  },
+
+  // Resolve geometry against live state and commit style + visibility together.
+  'rpc.ui.map.update_layer_style': async (params) => {
+    const method = 'rpc.ui.map.update_layer_style';
+    const patch = parseParams(UpdateLayerStyleSchema, params, method);
+    const { layer_id, visible } = patch;
+    await hydrateMapLayersForRpc();
+    const store = useMapStore.getState();
+    const layer = store.getLayerById(layer_id);
+    if (!layer) throw RpcError.invalidParams("Unknown layer: " + layer_id, { method });
+
+    const thematic = thematicMode(layer.style);
+    const applied = resolveAppearance(patch, thematic ?? layer.style.renderType,
+      layer.data.kind === 'vector' ? layer.data.geometryType : '');
+    if (Object.keys(applied).length) store.updateLayerStyle(layer_id, applied, visible);
+    else if (visible !== undefined) store.setLayerVisibility(layer_id, visible);
+    else throw RpcError.invalidParams(thematic ? 'Use a thematic renderer to change category colors' : 'No applicable layer changes', { method });
+    return { success: true, layer_id, applied, visible: visible ?? layer.visible };
   },
 
   'rpc.ui.map.set_layer_style': async (params) => {
@@ -112,7 +237,7 @@ export const styleHandlers: Record<string, RpcHandler> = {
       );
     }
 
-    // Python display.py::update_layer_style 发来的 paint 里通常只有
+    // 兼容旧版地图 API，发来的 paint 里通常只有
     // `fill-color` / `fill-opacity`，但 MapLibre paint 可能携带 stroke /
     // radius 等更多字段。这里把所有能映射到 LayerStyle 的字段都透传，
     // 避免之前只取 color/opacity 造成的样式丢失。
@@ -121,8 +246,7 @@ export const styleHandlers: Record<string, RpcHandler> = {
     // graduated / categorized 专题层的颜色由分级/分类配置决定，
     // 直接改 style.color 是无效语义且会让 style.color 与实际渲染不一致，
     // 因此对专题层屏蔽基础 color 的写入（opacity/stroke 等仍可改）。
-    const isThematic =
-      layer.style.renderType === 'graduated' || layer.style.renderType === 'categorized';
+    const isThematic = Boolean(thematicMode(layer.style));
 
     const styleUpdates: Partial<LayerStyle> = {};
     applyPaintToLayerStyle(styleUpdates, paint, {
@@ -448,6 +572,11 @@ function normalizeGraduatedConfig(
 ): GraduatedClassification {
   ensureVectorLayer(layer, 'set_layer_renderer: graduated renderer requires a vector layer');
   ensureNumericField(layer, config.field, 'graduated.field');
+  const breaks = config.breaks ?? [];
+  if (config.method === 'manual' && breaks.some((value, index) =>
+    !Number.isFinite(value) || (index > 0 && value <= breaks[index - 1]))) {
+    throw RpcError.invalidParams('Manual breaks must be finite and strictly increasing', { layer_id: layer.id });
+  }
   const classes = config.method === 'manual' && config.breaks?.length
     ? config.breaks.length + 1
     : Math.max(2, Math.min(12, Math.round(config.classes ?? 5)));

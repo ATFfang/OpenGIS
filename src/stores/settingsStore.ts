@@ -13,20 +13,18 @@ export interface ModelPreset {
   baseURL: string
 }
 
-// Release gate for the reserved 3D capability. Keep this false until the
-// renderer, UI, and agent tool contract are intentionally released together.
-export const THREE_D_MODE_AVAILABLE = false
-
 interface SettingsState {
   model: {
     protocol: ProtocolType
     modelName: string
     apiKey: string
     baseURL: string
-    temperature: number
     maxTokens: number
+    /** Explicit context window for custom endpoints; 0 means auto. */
+    contextWindow: number
     reasoningEffort: 'low' | 'medium' | 'high'
     presets: ModelPreset[]
+    activePresetId: string | null
   }
   python: {
     mode: 'auto' | 'manual'
@@ -39,7 +37,6 @@ interface SettingsState {
     basemapId: string
     customTileUrl: string
     showMapLabels: boolean
-    enable3DMode: boolean
   }
   agent: {
     maxConsecutiveMistakes: number
@@ -48,7 +45,6 @@ interface SettingsState {
     autoRenderResults: boolean
     useAutoCondense: boolean
     customInstructions: string
-    debugMode: boolean
   }
 
   // 操作方法
@@ -67,10 +63,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     modelName: 'gpt-4o',
     apiKey: '',
     baseURL: '',
-    temperature: 0,
     maxTokens: 4096,
+    contextWindow: 0,
     reasoningEffort: 'medium' as const,
     presets: [] as ModelPreset[],
+    activePresetId: null,
   },
   python: {
     mode: 'auto',
@@ -83,7 +80,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     basemapId: 'osm-streets',
     customTileUrl: '',
     showMapLabels: false,
-    enable3DMode: false,
   },
   agent: {
     maxConsecutiveMistakes: 3,
@@ -92,7 +88,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     autoRenderResults: true,
     useAutoCondense: true,
     customInstructions: '',
-    debugMode: false,
   },
 
   // 操作方法
@@ -108,19 +103,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   updateAppearance: (updates) =>
     set((state) => {
-      const safeUpdates = THREE_D_MODE_AVAILABLE
-        ? updates
-        : { ...updates, enable3DMode: false }
-      const newAppearance = { ...state.appearance, ...safeUpdates }
+      const newAppearance = { ...state.appearance, ...updates }
       // Auto-switch basemap when theme changes (but not vice versa)
-      if (safeUpdates.theme !== undefined && safeUpdates.theme !== state.appearance.theme) {
-        if (safeUpdates.theme === 'dark') {
+      if (updates.theme !== undefined && updates.theme !== state.appearance.theme) {
+        if (updates.theme === 'dark') {
           newAppearance.basemapId = 'carto-dark-nolabels'
-        } else if (safeUpdates.theme === 'light') {
+        } else if (updates.theme === 'light') {
           newAppearance.basemapId = 'carto-light-nolabels'
         }
         // 'system' → detect OS theme
-        if (safeUpdates.theme === 'system') {
+        if (updates.theme === 'system') {
           const isDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
           newAppearance.basemapId = isDark ? 'carto-dark-nolabels' : 'carto-light-nolabels'
         }
@@ -137,15 +129,21 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (typeof window !== 'undefined' && window.electronAPI) {
       try {
         const settings = await window.electronAPI.getSettings()
+        const appearanceSettings = { ...(settings.appearance || {}) }
+        // The old release switch no longer controls 3D availability.
+        delete appearanceSettings.enableMap3D
+        delete appearanceSettings.enable3DMode
         const agentSettings = { ...(settings.agent || {}) }
         delete (agentSettings as { maxIterations?: unknown }).maxIterations
+        delete (agentSettings as { debugMode?: unknown }).debugMode
+        const modelSettings = { ...(settings.model || {}) }
+        delete (modelSettings as { temperature?: unknown }).temperature
         set({
-          model: { ...get().model, ...settings.model },
+          model: { ...get().model, ...modelSettings },
           python: { ...get().python, ...settings.python },
           appearance: {
             ...get().appearance,
-            ...settings.appearance,
-            enable3DMode: THREE_D_MODE_AVAILABLE && Boolean(settings.appearance?.enable3DMode),
+            ...appearanceSettings,
           },
           agent: { ...get().agent, ...agentSettings },
         })

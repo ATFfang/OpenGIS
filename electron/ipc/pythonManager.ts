@@ -1,4 +1,5 @@
 import { ChildProcess, spawn, execFile } from 'child_process'
+import { randomBytes } from 'crypto'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import { app, BrowserWindow, dialog, shell } from 'electron'
@@ -41,6 +42,8 @@ export class PythonManager {
   private isWindows: boolean = process.platform === 'win32'
   private stdoutMirror: WriteStream | null = null
   private wsToken: string = ''  // WebSocket authentication token
+  /** R01: Main→Python executor credential. NEVER sent to the renderer or logged. */
+  private executorToken: string = randomBytes(32).toString('hex')
   private killTimeout: ReturnType<typeof setTimeout> | null = null
   // Auto-restart tracking
   private restartCount: number = 0
@@ -84,6 +87,11 @@ export class PythonManager {
 
   getWsToken(): string | null {
     return this.status.status === 'ready' ? this.wsToken : null
+  }
+
+  /** R01: executor-only credential (not exposed through any renderer IPC). */
+  getExecutorToken(): string | null {
+    return this.status.status === 'ready' ? this.executorToken : null
   }
 
   /**
@@ -144,6 +152,7 @@ export class PythonManager {
       const spawnEnv = {
         ...process.env,
         OPENGIS_PORT: String(this.port),
+        OPENGIS_EXECUTOR_TOKEN: this.executorToken,
         OPENGIS_LOG_DIR: logDir,
         PYTHONUNBUFFERED: '1',
         // matplotlib 在 macOS 上默认会走 'macosx' 后端，子进程里要么因缺
@@ -365,7 +374,8 @@ export class PythonManager {
       defaultId: 0,
     }
 
-    dialog.showMessageBox(win, options).then(({ response }) => {
+    const choice = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
+    choice.then(({ response }) => {
       if (response === 0) {
         // Open log directory
         const logDir = app.getPath('userData') + '/logs'
@@ -415,7 +425,7 @@ export class PythonManager {
    * Terminate the sidecar without leaving subprocesses behind.
    *
    * On Windows, Node's POSIX-like signals are only emulated and do not kill
-   * child process trees. The Python backend can spawn agent/worker subprocesses,
+   * child process trees. The Python backend can spawn Pi and sandbox subprocesses,
    * so we use taskkill /T for restart/shutdown just like the Python executor
    * already does for per-run children.
    */

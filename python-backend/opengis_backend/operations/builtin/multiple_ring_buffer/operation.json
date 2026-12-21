@@ -1,0 +1,94 @@
+{
+  "id": "multiple_ring_buffer",
+  "name": "多环缓冲区",
+  "version": "1.0.0",
+  "revision": 1,
+  "schema_version": "1.0",
+  "status": "validated",
+  "description": "按多个米制距离生成互斥环带或累积缓冲区。",
+  "entry": "main.py",
+  "toolbox": {
+    "category": "spatial",
+    "subcategory": "proximity",
+    "preference_keys": [
+      "mode"
+    ]
+  },
+  "runtime": {
+    "language": "python",
+    "python": ">=3.11",
+    "dependencies": [
+      "geopandas>=0.14",
+      "shapely>=2.0",
+      "pyproj>=3.6",
+      "rasterio>=1.3",
+      "numpy",
+      "pandas"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_path": {
+        "description": "项目内输入数据文件",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "distances_m": {
+        "description": "distances_m",
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minItems": 1,
+        "maxItems": 32
+      },
+      "mode": {
+        "description": "mode",
+        "type": "string",
+        "enum": [
+          "rings",
+          "cumulative"
+        ]
+      },
+      "working_crs": {
+        "description": "计算使用的投影坐标系，如 EPSG:32651",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "input_path",
+      "distances_m"
+    ],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "success",
+      "output_path",
+      "output_kind"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "output_path": {
+        "type": "string"
+      },
+      "output_kind": {
+        "type": "string",
+        "enum": [
+          "raster",
+          "vector",
+          "table"
+        ]
+      }
+    }
+  },
+  "provenance": {
+    "reference": "https://pro.arcgis.com/en/pro-app/latest/tool-reference/analysis/multiple-ring-buffer.htm"
+  }
+}

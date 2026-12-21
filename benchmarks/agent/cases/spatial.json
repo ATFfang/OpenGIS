@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 1,
+  "group": "spatial",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "spatial-01",
+      "group": "spatial",
+      "title": "Buffer a known square by 100 planar metres",
+      "turns": [
+        "对 analysis 数据里的 square 做 100 单位缓冲，计算缓冲后的面积"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfrom shapely.geometry import shape\nfc = json.load(open('fixtures/analysis.geojson', encoding='utf-8'))\ng = {f['properties']['name']: shape(f['geometry']) for f in fc['features']}\nprint('BUFFER_AREA=%.2f' % g['square'].buffer(100, quad_segs=16).area)\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "100 单位缓冲后的面积为 1431365.48。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "execute_code",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "area",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "BUFFER_AREA=1431365.48"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "add_layer",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/analysis.geojson",
+      "keyPath": true
+    },
+    {
+      "schemaVersion": 1,
+      "id": "spatial-02",
+      "group": "spatial",
+      "title": "Clip the square to a 500x500 box",
+      "turns": [
+        "把 square 用 bbox [0,0,500,500] 裁剪，报告裁剪后的面积"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfrom shapely.geometry import shape\nfc = json.load(open('fixtures/analysis.geojson', encoding='utf-8'))\ng = {f['properties']['name']: shape(f['geometry']) for f in fc['features']}\nfrom shapely.geometry import box\nprint('CLIPPED_AREA=%.2f' % g['square'].intersection(box(0, 0, 500, 500)).area)\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "裁剪后的面积是 250000.00。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "area",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "CLIPPED_AREA=250000.00"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "add_layer",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/analysis.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "spatial-03",
+      "group": "spatial",
+      "title": "Intersect square and inner polygon",
+      "turns": [
+        "计算 square 和 inner 两个多边形的相交面积"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfrom shapely.geometry import shape\nfc = json.load(open('fixtures/analysis.geojson', encoding='utf-8'))\ng = {f['properties']['name']: shape(f['geometry']) for f in fc['features']}\nprint('INTERSECTION_AREA=%.2f' % g['square'].intersection(g['inner']).area)\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "相交面积是 360000.00。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "area",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "INTERSECTION_AREA=360000.00"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/analysis.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "spatial-04",
+      "group": "spatial",
+      "title": "Spatial join points into the containing polygon",
+      "turns": [
+        "把 analysis 里的点空间连接到 square 多边形，统计落在内部的点数量"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfrom shapely.geometry import shape\nfc = json.load(open('fixtures/analysis.geojson', encoding='utf-8'))\ng = {f['properties']['name']: shape(f['geometry']) for f in fc['features']}\npts = [shape(f['geometry']) for f in fc['features'] if f['geometry']['type'] == 'Point']\nprint('JOIN_COUNT=%d' % sum(1 for p in pts if g['square'].contains(p)))\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "落在 square 内部的点有 3 个。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "count",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "JOIN_COUNT=3"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/analysis.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "spatial-05",
+      "group": "spatial",
+      "title": "Area of the known planar polygon",
+      "turns": [
+        "计算 analysis 里 square 图层的面积"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfrom shapely.geometry import shape\nfc = json.load(open('fixtures/analysis.geojson', encoding='utf-8'))\ng = {f['properties']['name']: shape(f['geometry']) for f in fc['features']}\nprint('SQUARE_AREA=%.2f' % g['square'].area)\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "square 的面积为 1000000.00。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "area",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "SQUARE_AREA=1000000.00"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/analysis.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "spatial-06",
+      "group": "spatial",
+      "title": "Length of the known multi-segment polyline",
+      "turns": [
+        "计算 analysis 里 line 的长度"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfrom shapely.geometry import shape\nfc = json.load(open('fixtures/analysis.geojson', encoding='utf-8'))\ng = {f['properties']['name']: shape(f['geometry']) for f in fc['features']}\nprint('LINE_LENGTH=%.4f' % g['line'].length)\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "line 的长度为 1306.2258。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "length",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "LINE_LENGTH=1306.2258"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/analysis.geojson"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "kernel_density",
+  "toolbox": { "category": "custom", "subcategory": "density", "preference_keys": ["kernel"] },
   "name": "核密度估计",
   "version": "0.1.0",
   "revision": 3,
@@ -144,13 +145,16 @@
         "type": "array"
       },
       "raster_path": {
-        "type": "string"
+        "type": ["string", "null"],
+        "format": "raster-file"
       },
       "polygons_path": {
-        "type": "string"
+        "type": ["string", "null"],
+        "format": "vector-file"
       },
       "contours_path": {
-        "type": "string"
+        "type": ["string", "null"],
+        "format": "vector-file"
       },
       "statistics": {
         "type": "object"

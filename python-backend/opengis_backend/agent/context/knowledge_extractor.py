@@ -34,7 +34,6 @@ class KnowledgeExtractor:
         user_message: str,
         final_answer: str,
         run_archive: RunArchive,
-        workflow: dict[str, Any] | None = None,
     ) -> list[MemoryRecord]:
         if not self.workspace_path:
             return []
@@ -45,7 +44,7 @@ class KnowledgeExtractor:
         run_id = run_archive.run_id
         records.extend(self._fact_records(user_message, final_answer, run_id))
         records.extend(self._dataset_cards(user_message, final_answer, run_archive))
-        records.extend(self._recipe_records(user_message, final_answer, run_archive, workflow))
+        records.extend(self._recipe_records(user_message, final_answer, run_archive))
         records.extend(self._operation_records(user_message, run_archive))
         records.extend(self._artifact_records(run_archive))
         records.extend(
@@ -191,17 +190,14 @@ class KnowledgeExtractor:
         user_message: str,
         final_answer: str,
         run_archive: RunArchive,
-        workflow: dict[str, Any] | None,
     ) -> list[MemoryRecord]:
         tool_calls = run_archive.read_tool_calls()
         steps = run_archive.read_steps()
-        if not workflow and len(tool_calls) < 2 and not steps:
+        if len(tool_calls) < 2 and not steps:
             return []
         tool_names = [str(call.get("name") or "") for call in tool_calls if call.get("name")]
         scripts = [str(step.get("script_path") or "") for step in steps if step.get("script_path")]
         content = f"Reusable procedure from task: {user_message.strip()[:240]}"
-        if workflow:
-            content += f"\nWorkflow: {workflow.get('name', 'workflow')}"
         if tool_names:
             content += "\nTool sequence: " + " -> ".join(tool_names[:20])
         if scripts:

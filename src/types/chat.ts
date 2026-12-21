@@ -1,10 +1,10 @@
 /**
  * Chat / Agent UI types — owned by the frontend, decoupled from any
- * upstream Agent framework. Reflects what the OpenGIS Python agent runtime
+ * upstream Agent framework. Reflects what the OpenGIS Pi runtime
  * emits over IPC.
  */
 
-// ── Provider list (mirrors what the backend's litellm understands) ──
+// ── Provider presets for Pi-compatible endpoints ──
 export type ApiProvider =
   | 'openai'
   | 'openai-compatible'
@@ -69,8 +69,6 @@ export interface PlanData {
   title?: string
   steps: PlanStep[]
   runId?: string
-  /** True when this plan represents a workflow run shown in compact mode. */
-  workflow?: boolean
   /** Wall-clock of the latest update, for subtle "updated" affordances. */
   updatedAt?: number
 }

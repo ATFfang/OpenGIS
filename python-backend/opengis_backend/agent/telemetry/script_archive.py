@@ -7,12 +7,6 @@ Layout rules:
     <workspace>/script/YYYYMMDD-HHMMSS-stepNN-semantic-name.py
     <workspace>/.opengis/runs/<run_id>/run.log
 
-- If the run is a workflow:
-    <workspace>/script/workflows/<workflow-name>-<run_id>/
-        YYYYMMDD-HHMMSS-stepNN-semantic-name.py
-        YYYYMMDD-HHMMSS-stepNN-semantic-name.metadata.json
-        _scripts_index.jsonl
-
 - If no workspace is open:
     <app_data>/opengis/agent-runs/<run_id>/script/YYYYMMDD-HHMMSS-stepNN-semantic-name.py
     <app_data>/opengis/agent-runs/<run_id>/run.log
@@ -91,26 +85,16 @@ class ScriptArchive:
         cls,
         workspace_path: Optional[str] = None,
         run_id: Optional[str] = None,
-        workflow_name: Optional[str] = None,
     ) -> "ScriptArchive":
         rid = run_id or _short_run_id()
-        workflow_slug = _slugify(workflow_name or "", fallback="workflow") if workflow_name else None
         if workspace_path:
             ws = Path(workspace_path).expanduser().resolve()
-            script_dir = (
-                ws / "script" / "workflows" / f"{workflow_slug}-{rid}"
-                if workflow_slug
-                else ws / "script"
-            )
+            script_dir = ws / "script"
             run_log_dir = ws / ".opengis" / "runs" / rid
             path_base = ws
         else:
             root = _app_data_base() / "agent-runs" / rid
-            script_dir = (
-                root / "script" / "workflows" / f"{workflow_slug}-{rid}"
-                if workflow_slug
-                else root / "script"
-            )
+            script_dir = root / "script"
             run_log_dir = root
             path_base = root
 

@@ -64,7 +64,6 @@ def _script_record(workspace: Path, path: Path) -> dict[str, Any]:
         "step": meta.get("step"),
         "timestamp": meta.get("timestamp"),
         "loop_kind": meta.get("loop_kind"),
-        "workflow": bool(meta.get("workflow")),
         "has_error": bool(meta.get("has_error")),
         "size_bytes": stat.st_size,
         "mtime": stat.st_mtime,
@@ -81,7 +80,7 @@ def _script_record(workspace: Path, path: Path) -> dict[str, Any]:
     category="system",
     params=[
         {"name": "query", "type": "string", "description": "Optional fuzzy text filter over name/path/description.", "required": False},
-        {"name": "kind", "type": "string", "description": "Optional filter: chat, workflow, error, ok.", "required": False},
+        {"name": "kind", "type": "string", "description": "Optional filter: error, ok.", "required": False},
         {"name": "limit", "type": "number", "description": "Maximum scripts to return. Default 20.", "required": False},
     ],
     returns="dict with success, scripts list, and script_root.",
@@ -115,10 +114,6 @@ def list_scripts(
             for key in ("name", "path", "semantic_name", "description", "run_id")
         ).lower()
         if needle and needle not in haystack:
-            continue
-        if kind_filter == "workflow" and not record["workflow"]:
-            continue
-        if kind_filter == "chat" and record["workflow"]:
             continue
         if kind_filter == "error" and not record["has_error"]:
             continue

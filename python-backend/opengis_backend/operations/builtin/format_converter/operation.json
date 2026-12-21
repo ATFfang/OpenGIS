@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "format_converter",
+  "toolbox": { "category": "custom", "subcategory": "conversion", "preference_keys": ["output_format"] },
   "name": "要素数据格式转换",
   "version": "0.1.0",
   "revision": 2,
@@ -125,10 +126,10 @@
         "type": "array"
       },
       "input_crs": {
-        "type": "string"
+        "type": ["string", "null"]
       },
       "output_crs": {
-        "type": "string"
+        "type": ["string", "null"]
       },
       "elapsed_seconds": {
         "type": "number"

@@ -2,16 +2,39 @@
  * LayerIcon — renders a small geometry-type icon with the layer's color.
  * Used in the layer panel to visually distinguish layer types.
  */
-import type { GeometryType } from '@/services/geo'
+import { ChartNoAxesColumnIncreasing, Flame, Grid2X2, Hexagon, ScatterChart } from 'lucide-react'
+import { useT } from '@/i18n'
+import type { GeometryType, LayerStyle } from '@/services/geo'
 
 interface LayerIconProps {
   geometryType?: GeometryType
   color: string
+  style?: LayerStyle
   className?: string
   size?: number
 }
 
-export function LayerIcon({ geometryType, color, className = '', size = 14 }: LayerIconProps) {
+const aggregationIcons = {
+  heatmap: Flame,
+  'heatmap-3d': ChartNoAxesColumnIncreasing,
+  hexagon: Hexagon,
+  grid: Grid2X2,
+}
+
+export function LayerIcon({ geometryType, color, style, className = '', size = 14 }: LayerIconProps) {
+  const t = useT()
+  const aggregation = style?.renderType === 'deck-aggregation' ? style.deckAggregation : undefined
+  if (aggregation || style?.renderType === 'deck-scatter') {
+    const Icon = aggregation ? aggregationIcons[aggregation.mode] : ScatterChart
+    const title = aggregation ? t.layers.deckAggregation[aggregation.mode] : t.layers.deckScatter
+    const palette = aggregation?.palette ?? []
+    const glyphColor = palette[Math.floor(palette.length / 2)] ?? color
+    return (
+      <span className={className} title={title} aria-label={title} role="img">
+        <Icon size={size} color={glyphColor} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+    )
+  }
   return (
     <svg
       width={size}

@@ -15,14 +15,6 @@ from typing import Any, Callable
 
 from opengis_backend.agent.governance.profile import AgentProfile, PermissionLevel
 
-FORCE_ASK_TOOLS = frozenset({
-    "start_worker",
-    "start_dynamic_map_worker",
-    "restart_worker",
-    "pause_worker",
-    "delete_worker",
-})
-
 
 class PermissionAction(str, Enum):
     ALLOW = "allow"
@@ -91,7 +83,6 @@ class PermissionRuntime:
                     "execute_code": PermissionAction.ASK,
                     "bash": PermissionAction.ASK,
                     "write_file": PermissionAction.DENY,
-                    "create_workflow": PermissionAction.DENY,
                     "edit_file": PermissionAction.DENY,
                     "delete_file": PermissionAction.DENY,
                     "move_file": PermissionAction.DENY,
@@ -99,7 +90,6 @@ class PermissionRuntime:
                     "add_layer": PermissionAction.ASK,
                     "remove_layer": PermissionAction.DENY,
                     "update_layer_style": PermissionAction.ASK,
-                    "load_skill": PermissionAction.ASK,
                 },
                 enforce=enforce,
             )
@@ -112,12 +102,9 @@ class PermissionRuntime:
                     "delete_file": PermissionAction.ASK,
                     "bash": PermissionAction.ALLOW,
                     "execute_code": PermissionAction.ALLOW,
-                    "load_skill": PermissionAction.ASK,
                 },
                 enforce=enforce,
             )
-        for worker_tool in ("start_worker", "start_dynamic_map_worker", "restart_worker", "pause_worker", "delete_worker"):
-            policy.tool_overrides[worker_tool] = PermissionAction.ASK
         return PermissionRuntime._apply_profile_metadata(policy, profile.metadata or {})
 
     @staticmethod
@@ -157,18 +144,6 @@ class PermissionRuntime:
 
     def evaluate(self, tool_name: str, arguments: dict[str, Any] | None) -> PermissionDecision:
         args = arguments or {}
-        if tool_name in FORCE_ASK_TOOLS:
-            decision = PermissionDecision(
-                PermissionAction.ASK,
-                "Resident worker operations require explicit approval.",
-                f"tool:{tool_name}:force_ask",
-            )
-            if (
-                self.approval_callback is not None
-                and self.policy.enforce
-            ):
-                return self.approval_callback(tool_name, args, decision)
-            return decision
         persisted = self._persisted_rule_decision(tool_name)
         if persisted is not None:
             return persisted

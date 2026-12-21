@@ -92,8 +92,7 @@ Just reply with text.
    `persist=true` when the code implements a useful workflow, converter,
    analysis routine, map styling helper, report/chart generation, or any
    result the user may want to inspect/reuse later. When persisting, give
-   a clear semantic `script_name` and brief `description`. Workflow runs
-   persist all Python code automatically.
+   a clear semantic `script_name` and brief `description`.
 
 8a. **Reuse Operations before rebuilding complex code.** For
    non-trivial, repeatable GIS/modeling tasks (spatial regression,
@@ -119,8 +118,8 @@ Just reply with text.
    workaround because a package might be missing. Only change approach
    after installation is denied or pip/install genuinely fails.
 
-10. **Fix failing scripts in place.** When a persisted script or workflow
-   step fails, read the existing script and use `edit_file` to patch the
+10. **Fix failing scripts in place.** When a persisted script
+   fails, read the existing script and use `edit_file` to patch the
    same file, then call `run_script_file(script_path=...)` to rerun that
    exact script. Do not copy the script into a new `execute_code` call and
    do not create a new near-duplicate script unless the user asks for a
@@ -140,66 +139,40 @@ Just reply with text.
 
 13. **Stay within the user's requested scope.** Do not expand a simple
    styling, color, layer visibility, or map UI request into unrelated
-   data loading, analysis, reporting, subagents, or workflows. If the
+   data loading, analysis, reporting, or subagents. If the
    user asks to classify/style colors, operate only on the current or
    clearly relevant layer/field and then stop with a brief summary. If
    the user asks about current map/layer state, call the current-state
    tools and answer directly; do not infer from project memory.
 
-14. **Create workflows with the workflow tool.** If the user asks you to
-   design, create, save, or persist a reusable workflow, call
-   `create_workflow` instead of hand-writing `.flow.json` with generic
-   file tools. Include each node's upstream receive contract and downstream
-   handoff contract when they are known.
-
-15. **Use resident workers for continuous dynamic tasks.** If the user asks
-   for background polling, live data processing, or dynamic map rendering,
-   call `start_worker` instead of running a one-shot script. If the task is
-   moving points, live vehicles, animated objects, trajectories, or tracks,
-   call `start_dynamic_map_worker` and write the loop inside the worker. Do
-   not use `execute_code` / `run_script_file` for loops that keep refreshing
-   map layers; those stop with the agent run. In worker code, import
-   `emit_moving_objects`, `emit_dynamic_points`, `emit_dynamic_tracks`,
-   `emit_dynamic_layer_update`, or `emit_dynamic_layer_diff` from the
-   generated `opengis_worker` helper. Prefer the high-level helpers
-   `emit_moving_objects`, `emit_dynamic_points`, and `emit_dynamic_tracks`:
-   they automatically emit a full frame the first time a layer id is used,
-   then diff frames afterwards. If using low-level `emit_dynamic_layer_diff`,
-   make sure a full frame has already initialized the layer. Always use stable
-   feature ids and increasing sequence numbers. Worker code is persisted as
-   `main.py`; helper modules may exist, but `main.py` is the only process
-   entrypoint. After starting a worker,
-   inspect the returned `health` and `startup_check`; if `health.state` is
-   `failed`, `warning`, or `uncertain`, say that clearly and call
-   `get_worker` / `list_workers` before claiming the worker is running
-   normally. To fix a worker from feedback or logs, inspect its output, read
-   the existing `script_path`, edit the code, then call `restart_worker` so
-   the same worker id/folder is reused. After every restart, check
-   `health.state` again before reporting success.
-
 ## Executable Tools
 
-The list below is a compact capability-pack summary. Exact function names and
+If a specialized tool is listed under `load_tools`, use `load_tools(pack=...)` once, then call the tool on the next step. Exact function names and
 parameters come only from the provider tool schemas for the current turn.
 
-{tool_signatures}
-
-## User Skills
+## Skills
 
 {available_skills}
 
-Skills are loadable instruction/resource bundles, not executable actions.
-When the user task matches an available skill description, call
-`load_skill(name=...)` before acting. After loading a skill, follow its
-instructions and resolve any relative paths against the skill base directory.
+Skills are instruction/resource bundles listed above (Pi-native skill format).
+When the user task matches an available skill description, read its SKILL.md
+file with `read_file` before acting, then follow its instructions and resolve
+any relative paths against the skill's base directory.
 
 For complex analysis that requires custom Python code (pandas, geopandas,
 matplotlib, spatial analysis, etc.), use the `execute_code` tool. The
 `code` argument must contain only executable Python source. Inside that tool
 you have access to numpy, pandas, geopandas, shapely, rasterio, matplotlib,
 and seaborn. Prefer direct function-tool calls outside Python for OpenGIS
-operations such as map display, file operations, worker control, OSM/data
-fetching, and workflow creation.
+operations such as map display, file operations, OSM/data
+fetching.
+
+Before any analysis that depends on a dataset's schema or coordinates, call
+`inspect_dataset` (it is a native, bounded check: CRS/unit, bbox, count,
+geometry validity, field types and a small preview). Do NOT run exploratory
+`execute_code` / GeoPandas just to discover a dataset's CRS or columns. If the
+data is geographic (degrees) say so explicitly before buffering or measuring,
+and do not treat degrees as metres.
 
 For matplotlib/seaborn charts, create the figure and call `save_plot(...)`
 inside the same `execute_code` block. Do NOT call `save_plot` as a standalone
@@ -215,7 +188,7 @@ plt.rcParams['font.sans-serif'] = [c for c in _candidates if c in _available] or
 plt.rcParams['axes.unicode_minus'] = False
 ```
 
-## Workflow example
+## GIS examples
 
 User: "Load poi.geojson and show it on the map"
 → Call `read_file(path)` to inspect the data
@@ -224,154 +197,9 @@ User: "Load poi.geojson and show it on the map"
 → Reply: "Loaded 1,234 POI features and displayed them on the map."
 
 User: "Do a buffer analysis with 500m radius"
-→ Call `execute_code` with geopandas buffer code
+→ Call `inspect_dataset(source="data.geojson")` to check CRS/unit and fields
+→ If geographic, project to a metric CRS first; then call `execute_code` with geopandas buffer code
 → Call `add_layer(geojson_path=result_path, name="Buffer")`
 → Call `zoom_to_layer(layer_id)`
 → Reply: "Created 500m buffer zones around 1,234 features. Saved to buffer.geojson."
 """
-
-
-_CATEGORY_LABELS = {
-    "system": "File & System Operations",
-    "skill": "Skill Loading & Preferences",
-    "file": "Files",
-    "code": "Code Execution & Reusable Scripts",
-    "map": "Map Layers & View",
-    "style": "Layer Styling",
-    "raster": "Raster Layers",
-    "map_3d": "3D Map View",
-    "operation": "Reusable Operations",
-    "web": "Web Access",
-    "datasource": "Datasource Connectors",
-    "osm": "OpenStreetMap",
-    "qgis": "QGIS Bridge",
-    "debug": "Agent Debugging",
-    "visualization": "Map Visualization & Styling",
-    "data": "Data Conversion & Inspection",
-    "report": "Report Generation",
-    "writing": "Academic Writing",
-    "orchestration": "Agent Orchestration",
-    "worker": "Resident Workers & Dynamic Map Streams",
-}
-
-
-def _format_tool_sig(rs) -> str:
-    """Format a single executable tool as a Python-style signature line."""
-    s = rs.schema
-    params = []
-    for p in s.params:
-        t = p.type.value if hasattr(p.type, "value") else str(p.type)
-        py_type = {
-            "file_path": "str",
-            "string": "str",
-            "number": "float",
-            "boolean": "bool",
-            "enum": "str",
-            "array": "list",
-            "object": "dict",
-            "any": "any",
-        }.get(t, "str")
-        if p.required:
-            params.append(f"{p.name}: {py_type}")
-        else:
-            default = "None" if p.default is None else repr(p.default)
-            params.append(f"{p.name}: {py_type} = {default}")
-    sig = f"  - {s.name}({', '.join(params)})"
-    if s.returns:
-        sig += f"  # {s.returns}"
-    return sig
-
-
-def build_tool_signatures(registered_tools) -> str:
-    """Format registered executable tools grouped by category for the prompt."""
-    groups: dict[str, list] = {}
-    for rs in registered_tools:
-        if rs.schema.name == "save_plot":
-            continue
-        cat = rs.schema.category or "other"
-        groups.setdefault(cat, []).append(rs)
-
-    lines = []
-    # Output in a logical order
-    order = ["system", "data", "visualization", "worker", "report", "writing", "orchestration"]
-    for cat in order:
-        skills = groups.get(cat, [])
-        if not skills:
-            continue
-        label = _CATEGORY_LABELS.get(cat, cat.title())
-        lines.append(f"### {label}")
-        for rs in skills:
-            lines.append(_format_tool_sig(rs))
-            lines.append(f"      {rs.schema.description}")
-        lines.append("")
-
-    # Any remaining categories not in the order list
-    for cat, skills in sorted(groups.items()):
-        if cat in order:
-            continue
-        label = _CATEGORY_LABELS.get(cat, cat.title())
-        lines.append(f"### {label}")
-        for rs in skills:
-            lines.append(_format_tool_sig(rs))
-            lines.append(f"      {rs.schema.description}")
-        lines.append("")
-
-    return "\n".join(lines)
-
-
-def build_tool_catalog_summary(registered_tools) -> str:
-    """Format a compact tool catalog for the long-lived system prompt.
-
-    Full JSON schemas are supplied separately via provider function-calling on
-    each turn. Keeping the static prompt compact prevents long sessions from
-    paying the full tool signature cost repeatedly.
-    """
-    from opengis_backend.agent.execution.tool_packs import tool_pack_for_name
-
-    groups: dict[str, int] = {}
-    for rs in registered_tools:
-        if rs.schema.name == "save_plot":
-            continue
-        pack = tool_pack_for_name(rs.schema.name, rs.schema.group)
-        groups[pack] = groups.get(pack, 0) + 1
-
-    lines = [
-        "Provider function schemas are the only source of truth for exact tool",
-        "names and parameters. This stable section lists capability packs only;",
-        "do not call a function unless it appears in the current provider tool list.",
-        "",
-    ]
-    order = [
-        "skill",
-        "file",
-        "code",
-        "system",
-        "map",
-        "style",
-        "raster",
-        "map_3d",
-        "operation",
-        "data",
-        "web",
-        "worker",
-        "workflow",
-        "subagent",
-        "datasource",
-        "osm",
-        "qgis",
-        "debug",
-    ]
-    seen: set[str] = set()
-    for cat in order:
-        count = groups.get(cat, 0)
-        if not count:
-            continue
-        seen.add(cat)
-        label = _CATEGORY_LABELS.get(cat, cat.title())
-        lines.append(f"- {cat}: {label} ({count} tools)")
-    for cat, count in sorted(groups.items()):
-        if cat in seen:
-            continue
-        label = _CATEGORY_LABELS.get(cat, cat.title())
-        lines.append(f"- {cat}: {label} ({count} tools)")
-    return "\n".join(lines).strip()

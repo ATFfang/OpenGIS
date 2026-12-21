@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "kind": "request",
+  "method": "run.start",
+  "requestId": "req_1",
+  "seq": 1,
+  "workspaceId": "ws_1",
+  "runId": "run_1",
+  "generation": 1,
+  "payload": {}
+}

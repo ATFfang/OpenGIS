@@ -87,13 +87,11 @@ function ApprovalCard({
   }, [request.id, request.defaultValue])
 
   const riskItems = request.risks?.filter(Boolean) ?? []
-  const isResidentWorkerTool = ['start_worker', 'pause_worker', 'delete_worker'].includes(request.toolName || '')
   const canRemember = Boolean(
     workspacePath
       && request.toolName
       && request.kind !== 'choose'
-      && request.kind !== 'text'
-      && !isResidentWorkerTool,
+      && request.kind !== 'text',
   )
 
   const deny = () => resolveCurrent({ approved: false, answer: null })
@@ -119,9 +117,6 @@ function ApprovalCard({
         action: 'allow',
         scope: 'workspace',
         reason: request.message || request.title,
-      })
-      import('@/stores/runsStore').then(({ useRunsStore }) => {
-        useRunsStore.getState().refreshControlPlane().catch(() => {})
       })
       resolveCurrent({ approved: true })
     } finally {

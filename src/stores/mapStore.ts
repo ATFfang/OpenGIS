@@ -7,9 +7,11 @@
  * 并同步更改到 MapLibre 实例。
  */
 import { create } from 'zustand'
-import type { MapLayerDefinition, LayerStyle, BasemapSource } from '@/services/geo'
+import type { MapLayerDefinition, LayerStyle, BasemapSource, ParsedRasterData, ParsedVectorData } from '@/services/geo'
 import {
   BUILTIN_BASEMAPS,
+  hasVectorGeoJSON,
+  makeHandledVectorData,
   normalizeLayerDefinitionColors,
   normalizeLayerStyleColors,
   resetLayerColorIndex,
@@ -52,7 +54,7 @@ interface MapStore {
   setActiveLayer: (id: string | null) => void
   setLayerVisibility: (id: string, visible: boolean) => void
   setLayerOpacity: (id: string, opacity: number) => void
-  updateLayerStyle: (id: string, style: Partial<LayerStyle>) => void
+  updateLayerStyle: (id: string, style: Partial<LayerStyle>, visible?: boolean) => void
   renameLayer: (id: string, name: string) => void
   reorderLayers: (fromIndex: number, toIndex: number) => void
   clearLayers: () => void
@@ -174,11 +176,11 @@ export const useMapStore = create<MapStore>((set, get) => ({
       ),
     })),
 
-  updateLayerStyle: (id, styleUpdates) =>
+  updateLayerStyle: (id, styleUpdates, visible) =>
     set((state) => ({
       layers: state.layers.map((l) =>
         l.id === id
-          ? { ...l, style: normalizeLayerStyleColors({ ...l.style, ...styleUpdates }) }
+          ? { ...l, visible: visible ?? l.visible, style: normalizeLayerStyleColors({ ...l.style, ...styleUpdates }) }
           : l
       ),
     })),
@@ -279,6 +281,9 @@ export const useMapStore = create<MapStore>((set, get) => ({
 // 加载，变更时防抖写盘，切换工作区时先 flush 上一份状态、清空、再加载新的。
 
 import { useAssetStore } from './assetStore'
+import { loadRasterPath } from '@/services/geo/rasterLoader'
+import { parseCSV, parseGeoJSON, parseKML } from '@/services/geo/parsers'
+import { canRestoreVectorFile, getExtensionLower, getFileInfo, readTextFileForMapLayer } from '@/services/geo/vectorFileSource'
 import { loadLayers, persistLayers, flushLayers } from '@/services/layerPersistence'
 import { loadMapView, persistMapView, flushMapView } from '@/services/mapViewPersistence'
 import { releaseVectorGeoJSON } from '@/services/geo'
@@ -326,7 +331,7 @@ function _releaseLayerResources(layer: MapLayerDefinition | undefined, replaceme
     }
     return
   }
-  const filePath = layer.meta.filePath
+  const filePath = layer.meta?.filePath
   if (typeof filePath === 'string' && typeof imageUrl === 'string' && imageUrl.startsWith('blob:')) {
     releaseImageUrl(filePath)
   }
@@ -339,61 +344,139 @@ function _applyLoadedLayers(layers: MapLayerDefinition[]) {
     activeLayerId:
       normalizedLayers.length > 0 ? normalizedLayers[normalizedLayers.length - 1].id : null,
   })
+  void restoreMapVectorSources()
+  void restoreMapRasterSources()
 }
 
-async function _loadLayersForWorkspace(workspacePath: string | null) {
-  _layerPersistReady = false
-  _viewPersistReady = false
-  if (!workspacePath) {
-    _layerPersistReady = true
-    _viewPersistReady = true
-    return
+const vectorRestores = new WeakMap<ParsedVectorData, Promise<MapLayerDefinition>>()
+
+export async function restoreMapVectorSource(layer: MapLayerDefinition): Promise<MapLayerDefinition> {
+  const source = layer.data
+  const filePath = layer.meta?.filePath
+  const api = globalThis.window?.electronAPI
+  if (
+    source.kind !== 'vector' || !source.sampled || hasVectorGeoJSON(source.dataHandle)
+    || !canRestoreVectorFile(filePath) || !api?.readFile
+  ) return layer
+
+  const existing = vectorRestores.get(source)
+  if (existing) return existing
+  const workspace = useAssetStore.getState().workspacePath
+  const restore = async () => {
+    const fileInfo = await getFileInfo(api, filePath)
+    const { text, sourceFile } = await readTextFileForMapLayer(api, filePath, fileInfo.size ?? layer.meta?.fileSize)
+    const ext = getExtensionLower(filePath)
+    const parsed = ext === '.kml' ? await parseKML(text, layer.name)
+      : ext === '.csv' || ext === '.tsv' ? parseCSV(text, layer.name)
+        : parseGeoJSON(text, layer.name)
+    const state = useMapStore.getState()
+    const current = state.getLayerById(layer.id)
+    if (useAssetStore.getState().workspacePath !== workspace || current?.data !== source) return layer
+
+    const size = fileInfo.size ?? layer.meta?.fileSize ?? new TextEncoder().encode(text).byteLength
+    const data = makeHandledVectorData(parsed, {
+      handleId: `vector:${layer.id}:restored:${crypto.randomUUID()}`,
+      sizeBytes: size,
+      sourceFile,
+    })
+    const restored = { ...current, data, meta: { ...current.meta, fileSize: size } }
+    _releaseLayerResources(current, restored)
+    useMapStore.setState({ layers: state.layers.map(item => item === current ? restored : item) })
+    return restored
   }
-  try {
-    const [loaded, loadedView] = await Promise.all([
-      loadLayers(workspacePath),
-      loadMapView(workspacePath),
-    ])
-    _applyLoadedLayers(loaded)
-    if (loadedView) {
-      _isApplyingPersistedView = true
-      useMapStore.getState().setViewState(loadedView)
-      _isApplyingPersistedView = false
+  const pending = restore().catch(error => {
+    console.warn('[mapStore] Could not restore vector:', filePath, error)
+    return layer
+  }).finally(() => vectorRestores.delete(source))
+  vectorRestores.set(source, pending)
+  return pending
+}
+
+async function restoreMapVectorSources(): Promise<void> {
+  const workspace = useAssetStore.getState().workspacePath
+  for (const layer of useMapStore.getState().layers) {
+    if (useAssetStore.getState().workspacePath !== workspace) return
+    if (layer.data.kind === 'vector' && layer.data.sampled) await restoreMapVectorSource(layer)
+  }
+}
+
+const rasterRestores = new WeakSet<ParsedRasterData>()
+
+export async function restoreMapRasterSources(refreshTiles = false): Promise<void> {
+  const workspace = useAssetStore.getState().workspacePath
+  for (const layer of useMapStore.getState().layers) {
+    const data = layer.data
+    if (useAssetStore.getState().workspacePath !== workspace) return
+    if (data.kind !== 'raster' || !data.sourcePath || rasterRestores.has(data)) continue
+    const tiled = data.source === 'tile-xyz' || data.source === 'tile-wmts'
+    if (tiled ? data.tileUrl && !refreshTiles : data.imageUrl) continue
+    rasterRestores.add(data)
+    try {
+      const style = { ...(layer.style.raster ?? data.rasterStyle), opacity: layer.style.opacity }
+      const restored = await loadRasterPath(data.sourcePath, style, tiled ? 'tiles' : 'auto')
+      const state = useMapStore.getState()
+      const current = state.getLayerById(layer.id)
+      if (useAssetStore.getState().workspacePath !== workspace || current?.data !== data) {
+        if (restored.data.imageUrl?.startsWith('blob:')) URL.revokeObjectURL(restored.data.imageUrl)
+        continue
+      }
+      useMapStore.setState({
+        layers: state.layers.map(item => item.id === layer.id ? {
+          ...item,
+          data: restored.data,
+          style: { ...item.style, raster: restored.data.rasterStyle },
+        } : item),
+      })
+    } catch (error) {
+      console.warn('[mapStore] Could not restore raster:', data.sourcePath, error)
+    } finally {
+      rasterRestores.delete(data)
     }
-  } catch (e) {
-    console.error('[mapStore] 加载持久化地图状态失败:', e)
-  } finally {
-    _layerPersistReady = true
-    _viewPersistReady = true
   }
 }
 
-/**
- * RPC handlers may run before the initial delayed workspace hydration has
- * completed after an app restart. Give read/update map tools one lazy chance
- * to restore persisted layers before they report an empty map.
- */
+let workspaceGeneration = 0
+let hydration: Promise<void> | undefined
+
+function _loadLayersForWorkspace(workspacePath: string): Promise<void> {
+  if (hydration) return hydration
+  const generation = workspaceGeneration
+  const pending = Promise.all([loadLayers(workspacePath), loadMapView(workspacePath)])
+    .then(([loaded, loadedView]) => {
+      if (generation !== workspaceGeneration) return
+      const state = useMapStore.getState()
+      const existingIds = new Set(state.layers.map(layer => layer.id))
+      _applyLoadedLayers([...loaded.filter(layer => !existingIds.has(layer.id)), ...state.layers])
+      if (loadedView) {
+        _isApplyingPersistedView = true
+        useMapStore.getState().setViewState(loadedView)
+        _isApplyingPersistedView = false
+      }
+      if (state.layers.length) persistLayers(workspacePath, useMapStore.getState().layers)
+    })
+    .catch(error => console.error('[mapStore] 加载持久化地图状态失败:', error))
+    .finally(() => {
+      if (generation !== workspaceGeneration) return
+      hydration = undefined
+      _layerPersistReady = true
+      _viewPersistReady = true
+    })
+  hydration = pending
+  return pending
+}
+
 export async function hydrateMapLayersForRpc(): Promise<void> {
-  const workspacePath = useAssetStore.getState().workspacePath
-  if (!workspacePath) return
-  if (useMapStore.getState().layers.length > 0) return
-  if (_layerPersistReady) return
-  try {
-    const loaded = await loadLayers(workspacePath)
-    if (loaded.length > 0 && useMapStore.getState().layers.length === 0) {
-      _applyLoadedLayers(loaded)
-    }
-  } catch (e) {
-    console.error('[mapStore] RPC 图层懒加载失败:', e)
-  } finally {
-    _layerPersistReady = true
-  }
+  const workspace = useAssetStore.getState().workspacePath
+  if (workspace && !_layerPersistReady) await _loadLayersForWorkspace(workspace)
 }
 
 export async function flushMapStateToDisk(
   targetWorkspacePath?: string | null,
 ): Promise<void> {
   const wp = targetWorkspacePath ?? useAssetStore.getState().workspacePath
+  if (!wp) return
+  await hydrateMapLayersForRpc()
+  if (useAssetStore.getState().workspacePath !== wp) return
   const state = useMapStore.getState()
   await Promise.all([
     flushLayers(wp, state.layers),
@@ -418,32 +501,23 @@ useMapStore.subscribe((state, prev) => {
   persistMapView(wp, state.viewState)
 })
 
-// 工作区切换 → flush 上一份状态 → 清空 → 加载新的。
 useAssetStore.subscribe((state, prev) => {
   if (state.workspacePath === prev.workspacePath) return
-  const oldWp = prev.workspacePath
-  const currentLayers = useMapStore.getState().layers
-  const currentViewState = useMapStore.getState().viewState
+  const map = useMapStore.getState()
+  if (_layerPersistReady) void flushLayers(prev.workspacePath, map.layers)
+  if (_viewPersistReady) void flushMapView(prev.workspacePath, map.viewState)
+
+  workspaceGeneration++
+  hydration = undefined
   _layerPersistReady = false
   _viewPersistReady = false
-  const flushOld = oldWp
-    ? Promise.all([
-      flushLayers(oldWp, currentLayers),
-      flushMapView(oldWp, currentViewState),
-    ])
-    : Promise.resolve()
-  flushOld.finally(() => {
-    // 清空上一工作区图层，避免泄漏进新工作区
-    useMapStore.getState().clearLayers()
-    void _loadLayersForWorkspace(state.workspacePath)
-  })
+  map.clearLayers()
+  map.clearBoxSelectedFeatures()
+  map.clearIdentifiedFeatures()
+  if (state.workspacePath) void _loadLayersForWorkspace(state.workspacePath)
 })
 
-// 若模块加载时工作区已设置，触发初始加载。
-setTimeout(() => {
-  const wp = useAssetStore.getState().workspacePath
-  void _loadLayersForWorkspace(wp)
-}, 100)
+queueMicrotask(() => { void hydrateMapLayersForRpc() })
 
 function _persistableLayersChanged(
   nextLayers: MapLayerDefinition[],

@@ -102,7 +102,6 @@ export function MessagePartRow({
     return (
       <ToolCallRow
         toolName={toolName}
-        toolCallId={part.callId || part.call_id || message.toolCallId}
         toolArgs={toolArgs}
         output={part.text || valueToString(data.output)}
         status={toolStatus}
@@ -127,11 +126,12 @@ export function MessagePartRow({
       )
     }
     return (
-      <div className="ml-[30px] -mt-1">
+      <details className="ml-[30px]">
+        <summary className="cursor-pointer text-xs text-text-muted">{t.codeViewer.showOutput}</summary>
         <div className="py-2 px-1 text-[13px] leading-[1.7] text-text-primary/85">
           <MarkdownBlock markdown={partText} />
         </div>
-      </div>
+      </details>
     )
   }
 
@@ -150,6 +150,22 @@ export function MessagePartRow({
   }
 
   if (part.type === 'artifact') {
+    if (data.kind === 'cartography' && typeof data.preview === 'string') {
+      const files = Array.isArray(data.outputs) ? data.outputs as { name: string; path: string }[] : []
+      return (
+        <div className="min-w-0">
+          <ImageRow files={[data.preview]} />
+          <div className="flex flex-wrap justify-center gap-2">
+            {files.map(file => (
+              <button key={file.path} type="button" className="text-xs text-accent hover:underline"
+                title={file.path} onClick={() => void window.electronAPI?.showItemInFolder(file.path)}>
+                {file.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )
+    }
     if (data.kind === 'image') {
       return (
         <ImageRow

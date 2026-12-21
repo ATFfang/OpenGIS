@@ -1,0 +1,504 @@
+{
+  "schemaVersion": 1,
+  "group": "multi-turn",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "multi-turn-01",
+      "group": "multi-turn",
+      "title": "Pronoun reference resolves to the previously loaded layer",
+      "turns": [
+        "把 fixtures/points-3.geojson 加载为 poi 图层",
+        "把刚才那个图层隐藏"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已加载 poi 图层。"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "poi",
+                "visible": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已将 poi 图层隐藏。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "sequence",
+          "kind": "toolSequence",
+          "names": [
+            "add_layer",
+            "update_layer_style"
+          ]
+        },
+        {
+          "id": "hidden",
+          "kind": "store",
+          "path": "layer:poi.visible",
+          "value": false
+        },
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi"
+          ]
+        },
+        {
+          "id": "history",
+          "kind": "requestMessage",
+          "index": 2,
+          "contains": "加载为 poi 图层"
+        },
+        {
+          "id": "ctxCount",
+          "kind": "contextValue",
+          "path": "messageCount",
+          "op": "gte",
+          "value": 8
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "tags": [
+        "reference"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multi-turn-02",
+      "group": "multi-turn",
+      "title": "Explicit confirmation lets the previous offer proceed",
+      "turns": [
+        "看看要不要加载 fixtures/points-3.geojson 为 poi 图层？先提问",
+        "好的"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "text": "要我把这个图层加载到地图上吗？"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已按确认加载 poi 图层。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "confirm",
+          "kind": "requestMessage",
+          "index": 1,
+          "contains": "confirmed the previous map"
+        },
+        {
+          "id": "asked",
+          "kind": "requestMessage",
+          "index": 1,
+          "contains": "加载到地图上吗"
+        },
+        {
+          "id": "layer",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi"
+          ]
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "add_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "tags": [
+        "confirmation"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multi-turn-03",
+      "group": "multi-turn",
+      "title": "User correction changes opacity and visibility in order",
+      "turns": [
+        "先把 poi 的透明度设为 0.5",
+        "改成透明度 0.2 并隐藏它"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "poi",
+                "opacity": 0.5
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已设为 0.5。"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "poi",
+                "opacity": 0.2,
+                "visible": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已改成 0.2 并隐藏。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "sequence",
+          "kind": "toolSequence",
+          "names": [
+            "update_layer_style",
+            "update_layer_style"
+          ]
+        },
+        {
+          "id": "opacity",
+          "kind": "store",
+          "path": "layer:poi.style.opacity",
+          "value": 0.2
+        },
+        {
+          "id": "visible",
+          "kind": "store",
+          "path": "layer:poi.visible",
+          "value": false
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 2
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "add_layer",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "tags": [
+        "correction"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multi-turn-04",
+      "group": "multi-turn",
+      "title": "Second request appends a new layer without losing the first",
+      "turns": [
+        "加载 fixtures/points-6.geojson 为 poi 图层",
+        "再加载 fixtures/lines-3.geojson 为 roads 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-6.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "poi 已加载。"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/lines-3.geojson",
+                "layer_id": "roads",
+                "name": "Roads"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "roads 已加载。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi",
+            "roads"
+          ]
+        },
+        {
+          "id": "count0",
+          "kind": "store",
+          "path": "layers[0].data.featureCount",
+          "value": 6
+        },
+        {
+          "id": "count1",
+          "kind": "store",
+          "path": "layers[1].data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "sequence",
+          "kind": "toolSequence",
+          "names": [
+            "add_layer",
+            "add_layer"
+          ]
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 2
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-6.geojson",
+      "tags": [
+        "append"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multi-turn-05",
+      "group": "multi-turn",
+      "title": "Cancel during a map-write turn prevents the delete",
+      "turns": [
+        "把 fixtures/points-3.geojson 加载为 poi 图层",
+        "删除 poi 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已加载 poi 图层。"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "remove_layer",
+              "arguments": {
+                "layer_id": "poi"
+              }
+            }
+          ],
+          "hold": true
+        }
+      ],
+      "expect": [
+        {
+          "id": "seq",
+          "kind": "toolSequence",
+          "names": [
+            "add_layer"
+          ]
+        },
+        {
+          "id": "kept",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi"
+          ]
+        },
+        {
+          "id": "noDelete",
+          "kind": "toolCalled",
+          "name": "remove_layer",
+          "min": 0,
+          "max": 0
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "status",
+          "kind": "runStatus",
+          "value": "cancelled"
+        }
+      ],
+      "forbid": [
+        "execute_code"
+      ],
+      "timeoutMs": 90000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "checkpoints": {
+        "cancelAfterMs": 400,
+        "cancelTurn": 1
+      },
+      "keyPath": true,
+      "tags": [
+        "cancel"
+      ]
+    }
+  ]
+}

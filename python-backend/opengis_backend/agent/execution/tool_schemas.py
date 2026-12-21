@@ -17,8 +17,7 @@ EXECUTE_CODE_SCHEMA = {
             "registered OpenGIS tools as top-level functions; missing packages are "
             "auto-installed when permitted (don't downgrade method for that). code "
             "must be code-only Python: no reasoning, no comment narration, no "
-            "Markdown fences, no <think> tags. Never use it to sleep while a worker "
-            "runs; call wait_worker_update or get_worker instead."
+            "Markdown fences, no <think> tags."
         ),
         "parameters": {
             "type": "object",
@@ -34,7 +33,7 @@ EXECUTE_CODE_SCHEMA = {
                     "type": "boolean",
                     "description": (
                         "Normal chat: persist as reusable/auditable script. "
-                        "false for one-off inspection. Workflow runs always persist."
+                        "false for one-off inspection."
                     ),
                 },
                 "script_name": {

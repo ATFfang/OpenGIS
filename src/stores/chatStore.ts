@@ -10,6 +10,7 @@ import {
   flushAllPendingWrites,
 } from '@/services/chatPersistence'
 import { upsertMessagePart } from '@/services/chatMessageParts'
+import { piControl, piWithdraw } from '@/services/piHostClient'
 
 // ─── 附件类型定义 ──────────────────────────────────────────────
 export interface ChatAttachment {
@@ -18,12 +19,25 @@ export interface ChatAttachment {
   /** 磁盘绝对路径 */
   path: string
   /** 文件类型提示 */
-  type: 'file' | 'workflow' | 'tool_group'
+  type: 'file' | 'tool_group'
   /** 文件大小（字节，用于显示） */
   size?: number
   /** 工具组列表（仅 type='tool_group' 时使用） */
   tool_groups?: string[]
 }
+
+// ─── T8: steering / follow-up inputs entered while a run is active ──
+export type RunningInputMode = 'steer' | 'follow_up'
+export type PendingInputStatus = 'pending' | 'consumed' | 'cancelled' | 'failed'
+export interface PendingInput {
+  inputId: string
+  conversationId: string
+  mode: RunningInputMode
+  text: string
+  status: PendingInputStatus
+  createdAt: number
+}
+export type ConversationRunState = 'idle' | 'running' | 'cancelling'
 
 // ─── 对话类型定义 ──────────────────────────────────────────────
 export interface Conversation {
@@ -40,9 +54,10 @@ interface ChatStore {
   activeConversationId: string | null
   isStreaming: boolean
   isCancelling: boolean
+  /** T8: per-conversation run state, so switching chats never relies on one global flag. */
+  runStates: Record<string, ConversationRunState>
+  pendingInputs: PendingInput[]
   _persistenceReady: boolean
-  /** True when a workflow plan is active — suppresses detailed events. */
-  workflowPlanActive: boolean
 
   activeConversation: () => Conversation | null
 
@@ -62,17 +77,21 @@ interface ChatStore {
 
   sendMessage: (text: string, images?: string[], attachments?: ChatAttachment[]) => Promise<void>
   abortTask: (workspacePathOverride?: string | null) => Promise<void>
+  submitRunningInput: (text: string, mode: RunningInputMode) => Promise<{ ok: boolean; error?: string }>
+  withdrawRunningInput: (inputId: string) => Promise<void>
+  dismissPendingInput: (inputId: string) => void
 
   _addMessage: (message: ChatMessage) => void
-  _updateMessage: (ts: number, updates: Partial<ChatMessage>) => void
-  _persistActive: () => void
+  _updateMessage: (ts: number, updates: Partial<ChatMessage>, conversationId?: string) => void
+  _persistActive: (conversationId?: string) => void
 }
 
 // ─── 辅助函数：推送当前 LLM 设置到 Python 后端 ──────────────────────
 // 仅当配置自上次调用后实际更改时才发送。
-let _lastConfigHash: string | null = null
 let _pendingCodePart: MessagePart | null = null
 let _pendingCodePartTimer: ReturnType<typeof setTimeout> | null = null
+/** R04: the conversation that owns the buffered code part (captured at enqueue time). */
+let _pendingCodePartConversationId: string | null = null
 
 function codePartFlushMs(codeLength: number): number {
   if (codeLength > 24_000) return 240
@@ -98,7 +117,7 @@ function mergeBufferedCodePart(existing: MessagePart, incoming: MessagePart): Me
   }
 }
 
-function flushBufferedCodePart(
+export function flushBufferedCodePart(
   set: (partial: Partial<ChatStore> | ((state: ChatStore) => Partial<ChatStore>)) => void,
 ): void {
   if (_pendingCodePartTimer) {
@@ -106,23 +125,31 @@ function flushBufferedCodePart(
     _pendingCodePartTimer = null
   }
   const part = _pendingCodePart
+  const conversationId = _pendingCodePartConversationId
   _pendingCodePart = null
+  _pendingCodePartConversationId = null
   if (!part) return
   set((s) => ({
     conversations: s.conversations.map((conversation) =>
-      conversation.id === s.activeConversationId
+      conversation.id === conversationId
         ? upsertNativePartIntoConversation(conversation, part)
         : conversation
     ),
   }))
 }
 
-function enqueueStreamingCodePart(
+export function enqueueStreamingCodePart(
   part: MessagePart,
   set: (partial: Partial<ChatStore> | ((state: ChatStore) => Partial<ChatStore>)) => void,
+  conversationId?: string | null,
 ): void {
   if (_pendingCodePart && _pendingCodePart.id !== part.id) {
     flushBufferedCodePart(set)
+  }
+  if (!_pendingCodePart) {
+    // R04: capture ownership now; switching the visible conversation while the
+    // part is buffered must not redirect it into another conversation.
+    _pendingCodePartConversationId = conversationId ?? null
   }
   _pendingCodePart = _pendingCodePart
     ? mergeBufferedCodePart(_pendingCodePart, part)
@@ -251,17 +278,6 @@ function createUserMessagePart({
       images: images ?? [],
       files: files ?? [],
     },
-    createdAt: ts,
-  }
-}
-
-function createSystemTextMessagePart(text: string, ts: number): MessagePart {
-  return {
-    id: `system:${ts}`,
-    type: 'text',
-    status: 'completed',
-    text,
-    data: { role: 'system' },
     createdAt: ts,
   }
 }
@@ -408,32 +424,13 @@ function progressDetailFromData(data: Record<string, unknown>): string | undefin
   return undefined
 }
 
-async function configureBackendAgent(): Promise<void> {
-  const { useSettingsStore } = await import('./settingsStore')
-  const settings = useSettingsStore.getState()
-
-  // 计算简单哈希值以检测更改
-  const configStr = `${settings.model.protocol}|${settings.model.modelName}|${settings.model.apiKey}|${settings.model.baseURL || ''}`
-  if (configStr === _lastConfigHash) {
-    // 配置未更改 — 跳过 RPC 调用
-    return
-  }
-
-  try {
-    await pythonClient.send('rpc.agent.set_llm_config', {
-      protocol: settings.model.protocol,
-      model: settings.model.modelName,
-      api_key: settings.model.apiKey,
-      base_url: settings.model.baseURL || undefined,
-    })
-    _lastConfigHash = configStr
-  } catch (e) {
-    console.warn('[chatStore] rpc.agent.set_llm_config 失败:', e)
-  }
-}
 
 // ─── 订阅后端 Agent 通知（一次性，首次访问 store 时） ──────────────────────
 let _unsubscribeBridge: (() => void) | null = null
+/** runId → conversationId; set from the start-run receipt (R04). */
+const _runConversation = new Map<string, string>()
+/** conversationId → currently active runId (for exact-identity control commands, R04). */
+const _conversationRunId = new Map<string, string>()
 
 function installNotificationBridge(
   set: (partial: Partial<ChatStore> | ((state: ChatStore) => Partial<ChatStore>)) => void,
@@ -445,60 +442,82 @@ function installNotificationBridge(
     _unsubscribeBridge = null
   }
 
-  _unsubscribeBridge = pythonClient.onNotification((method, params) => {
+  const handleNotification = (method: string, params: any) => {
     const state = get()
     if (!state.activeConversationId) return
+
+    /** Resolve the owning conversation of a run-scoped notification (R04). */
+    const resolveTargetConversation = (p: any): string | null => {
+      const runId = String(p?.run_id ?? p?.runId ?? p?.data?.run_id ?? '')
+      if (runId) {
+        const conversationId = _runConversation.get(runId) ?? p?.conversation_id
+        if (typeof conversationId !== 'string') return null
+        const currentRunId = _conversationRunId.get(conversationId)
+        if (currentRunId && currentRunId !== runId) return null
+        if (!currentRunId && state.runStates[conversationId] === 'idle') return null
+        return conversationId
+      }
+      return state.activeConversationId
+    }
 
     switch (method) {
       case 'chat.message_part': {
         const part = (params?.part ?? params) as MessagePart | undefined
         if (!part?.id || !part.type) break
+        const targetConversationId = resolveTargetConversation(part)
+        if (!targetConversationId) break
         if (isStreamingCodePart(part)) {
-          enqueueStreamingCodePart(part, set)
+          enqueueStreamingCodePart(part, set, targetConversationId)
           break
         }
         flushBufferedCodePart(set)
         if (part.type === 'turn' && part.data?.kind === 'stream_end') {
-          const activeConversationId = state.activeConversationId
-          if (activeConversationId) {
-            const conv = state.activeConversation()
-            if (conv) settleRunningStatusCards(conv, state._updateMessage, 'completed')
-            set((s) => ({
-              conversations: s.conversations.map((conversation) =>
-                conversation.id === activeConversationId
-                  ? settleConversationForTurnEnd(conversation, 'completed')
-                  : conversation
-              ),
-            }))
+          const outcome = String(part.data?.outcome ?? 'success')
+          const mode: 'completed' | 'failed' | 'cancelled' =
+            outcome === 'cancelled' ? 'cancelled' : outcome === 'failed' ? 'failed' : 'completed'
+          const conv = get().conversations.find((c) => c.id === targetConversationId) ?? null
+          if (conv) settleRunningStatusCards(conv, (ts, u) => get()._updateMessage(ts, u, targetConversationId), mode)
+          set((s) => ({
+            conversations: s.conversations.map((conversation) =>
+              conversation.id === targetConversationId
+                ? settleConversationForTurnEnd(conversation, mode)
+                : conversation
+            ),
+            runStates: { ...s.runStates, [targetConversationId]: 'idle' },
+            ...(s.activeConversationId === targetConversationId
+              ? { isStreaming: false, isCancelling: false }
+              : {}),
+          }))
+          get()._persistActive(targetConversationId)
+          const finishedRunId = String((part as any).run_id ?? '')
+          if (finishedRunId && _conversationRunId.get(targetConversationId) === finishedRunId) {
+            _conversationRunId.delete(targetConversationId)
           }
-          get().setStreaming(false)
-          set({ workflowPlanActive: false })
-          get()._persistActive()
+          if (finishedRunId) _runConversation.delete(finishedRunId)
           break
         }
         set((s) => ({
           conversations: s.conversations.map((conversation) =>
-            conversation.id === s.activeConversationId
+            conversation.id === targetConversationId
               ? upsertNativePartIntoConversation(conversation, part)
               : conversation
           ),
         }))
         if (part.type === 'error') {
-          const activeConversationId = get().activeConversationId
-          const conv = get().activeConversation()
-          if (conv) settleRunningStatusCards(conv, get()._updateMessage, 'failed')
-          if (activeConversationId) {
-            set((s) => ({
-              conversations: s.conversations.map((conversation) =>
-                conversation.id === activeConversationId
-                  ? settleConversationForTurnEnd(conversation, 'failed')
-                  : conversation
-              ),
-            }))
-          }
-          get().setStreaming(false)
-          set({ workflowPlanActive: false })
-          get()._persistActive()
+          const conv = get().conversations.find((c) => c.id === targetConversationId) ?? null
+          if (conv) settleRunningStatusCards(conv, (ts, u) => get()._updateMessage(ts, u, targetConversationId), 'failed')
+          set((s) => ({
+            conversations: s.conversations.map((conversation) =>
+              conversation.id === targetConversationId
+                ? settleConversationForTurnEnd(conversation, 'failed')
+                : conversation
+            ),
+            runStates: { ...s.runStates, [targetConversationId]: 'idle' },
+            ...(s.activeConversationId === targetConversationId
+              ? { isStreaming: false, isCancelling: false }
+              : {}),
+          }))
+          get()._persistActive(targetConversationId)
         }
         if (part.type === 'tool' && (part.status === 'completed' || part.status === 'failed')) {
           const metadata = ((part.data?.metadata || {}) as Record<string, unknown>)
@@ -506,7 +525,7 @@ function installNotificationBridge(
           const scriptPath = metadata.script_path as string | undefined
           const scriptAbsPath = metadata.script_abs_path as string | undefined
           if (codeStep != null && (scriptPath || scriptAbsPath)) {
-            const conv = get().activeConversation()
+            const conv = get().conversations.find((c) => c.id === targetConversationId) ?? null
             if (conv) {
               for (let i = conv.messages.length - 1; i >= 0; i--) {
                 const m = conv.messages[i]
@@ -515,7 +534,7 @@ function installNotificationBridge(
                     scriptPath,
                     scriptAbsPath,
                     runId: part.runId || part.run_id,
-                  })
+                  }, targetConversationId)
                   break
                 }
                 if (m.say === 'code' && (m.stepNumber ?? 0) < codeStep) break
@@ -527,21 +546,41 @@ function installNotificationBridge(
       }
       case 'chat.cancelled': {
         flushBufferedCodePart(set)
-        const activeConversationId = state.activeConversationId
-        if (activeConversationId) {
-          const cancelConv = state.activeConversation()
-          if (cancelConv) settleRunningStatusCards(cancelConv, state._updateMessage, 'cancelled')
+        const targetConversationId = resolveTargetConversation(params) ?? state.activeConversationId
+        if (targetConversationId) {
+          const cancelConv = get().conversations.find((c) => c.id === targetConversationId) ?? null
+          if (cancelConv) {
+            settleRunningStatusCards(cancelConv, (ts, u) => get()._updateMessage(ts, u, targetConversationId), 'cancelled')
+          }
           set((s) => ({
             conversations: s.conversations.map((conversation) =>
-              conversation.id === activeConversationId
+              conversation.id === targetConversationId
                 ? settleConversationForTurnEnd(conversation, 'cancelled')
                 : conversation
             ),
+            runStates: { ...s.runStates, [targetConversationId]: 'idle' },
+            ...(s.activeConversationId === targetConversationId
+              ? { isStreaming: false, isCancelling: false }
+              : {}),
           }))
+          get()._persistActive(targetConversationId)
         }
-        get().setStreaming(false)
-        set({ workflowPlanActive: false })
-        get()._persistActive()
+        break
+      }
+      case 'rpc.ui.agent.persistence_error': {
+        // R05: disk write failure for this conversation's context checkpoint.
+        const convId = params?.conversationId as string | undefined
+        const message = String(params?.error ?? '')
+        if (!convId) break
+        const ts = Date.now()
+        const text = `⚠️ 保存失败：${message}`
+        set((s) => ({
+          conversations: s.conversations.map((c) =>
+            c.id === convId
+              ? { ...c, messages: [...c.messages, { ts, type: 'say', say: 'error', text, parts: [createErrorMessagePart(text, ts)] }] }
+              : c
+          ),
+        }))
         break
       }
       case 'chat.title_generated': {
@@ -558,10 +597,32 @@ function installNotificationBridge(
         }
         break
       }
+      case 'rpc.ui.agent.input': {
+        const inputId = params?.inputId as string | undefined
+        const status = params?.status as string | undefined
+        if (inputId && status) {
+          set((s) => ({
+            pendingInputs: s.pendingInputs.map((p) =>
+              p.inputId === inputId
+                ? { ...p, status: status === 'consumed' ? 'consumed' : 'cancelled' }
+                : p
+            ),
+          }))
+        }
+        break
+      }
       // rpc.ui.map.* 通知由 src/services/rpc/ 处理函数消费，
       // 不是这里。
     }
-  })
+  }
+  const unsubPython = pythonClient.onNotification(handleNotification)
+  const unsubPi = (typeof window !== 'undefined' && window.electronAPI?.onPiNotification)
+    ? window.electronAPI.onPiNotification(handleNotification)
+    : null
+  _unsubscribeBridge = () => {
+    unsubPython()
+    unsubPi?.()
+  }
 }
 
 // ─── Store 实现 ──────────────────────────────────────────────
@@ -575,7 +636,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
     activeConversationId: null,
     isStreaming: false,
     isCancelling: false,
-    workflowPlanActive: false,
+    runStates: {},
+    pendingInputs: [],
     _persistenceReady: false,
 
     activeConversation: () => {
@@ -595,7 +657,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       set((state) => ({
         conversations: [conversation, ...state.conversations],
         activeConversationId: id,
-        workflowPlanActive: false,
       }))
       return id
     },
@@ -611,28 +672,30 @@ export const useChatStore = create<ChatStore>((set, get) => {
         const newActiveId = state.activeConversationId === id
           ? conversations[0]?.id ?? null
           : state.activeConversationId
-        // Check if the new active conversation has an active workflow plan
-        const newActiveConv = conversations.find((c) => c.id === newActiveId)
-        const hasWorkflowPlan = newActiveConv?.messages.some(
-          (m) => m.say === 'plan' && m.planData?.steps?.some((s: any) => s.status === 'in_progress')
-        ) ?? false
         return {
           conversations,
           activeConversationId: newActiveId,
-          workflowPlanActive: hasWorkflowPlan,
         }
       })
     },
 
     setActiveConversation: (id) => {
-      // Check if the target conversation has an active workflow plan
-      const conv = get().conversations.find((c) => c.id === id)
-      const hasWorkflowPlan = conv?.messages.some(
-        (m) => m.say === 'plan' && m.planData?.steps?.some((s: any) => s.status === 'in_progress')
-      ) ?? false
-      set({ activeConversationId: id, workflowPlanActive: hasWorkflowPlan })
+      set((state) => {
+        const runState = state.runStates[id] ?? 'idle'
+        return {
+          activeConversationId: id,
+          isStreaming: runState === 'running',
+          isCancelling: runState === 'cancelling',
+        }
+      })
     },
-    setStreaming: (isStreaming) => set({ isStreaming, isCancelling: false }),
+    setStreaming: (isStreaming) => set((s) => ({
+      isStreaming,
+      isCancelling: false,
+      runStates: s.activeConversationId
+        ? { ...s.runStates, [s.activeConversationId]: isStreaming ? 'running' : 'idle' }
+        : s.runStates,
+    })),
 
     renameConversation: (id, title) => {
       set((state) => ({
@@ -655,12 +718,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     resetConversation: () => {
       const state = get()
       if (state.activeConversationId) {
-        import('./assetStore').then(({ useAssetStore }) => {
-          const workspacePath = useAssetStore.getState().workspacePath
-          pythonClient.send('rpc.agent.interrupt', {
-            workspace_path: workspacePath || undefined,
-          }).catch(() => {})
-        })
+        void window.electronAPI?.piCancel(state.activeConversationId ?? undefined, _conversationRunId.get(state.activeConversationId) ?? undefined).catch(() => {})
         set((s) => ({
           conversations: s.conversations.map((c) =>
             c.id === s.activeConversationId
@@ -669,7 +727,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           ),
           isStreaming: false,
           isCancelling: false,
-          workflowPlanActive: false,
         }))
         get()._persistActive()
       }
@@ -749,11 +806,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
         })],
       })
 
-      set({ isStreaming: true, isCancelling: false })
+      set((s) => ({
+        isStreaming: true,
+        isCancelling: false,
+        runStates: { ...s.runStates, [conversationId]: 'running' },
+      }))
 
       try {
         // 确保后端在聊天前拥有最新的 LLM 配置
-        await configureBackendAgent()
 
         // 传递当前打开的工作区（如果有），以便后端可以
         // 在 <workspace>/script/ 下持久化 agent 步骤脚本。如果没有工作区，则回退到
@@ -775,31 +835,51 @@ export const useChatStore = create<ChatStore>((set, get) => {
           return
         }
 
-        const { useSettingsStore: settingsStore, THREE_D_MODE_AVAILABLE } = await import('./settingsStore')
+        const { useSettingsStore: settingsStore } = await import('./settingsStore')
         const settings = settingsStore.getState()
         const userInstructions = settings.agent.customInstructions || undefined
 
-        await pythonClient.send('chat.user_message', {
-          message: text,
-          conversation_id: conversationId,
-          workspace_path: workspacePath || undefined,
-          generate_title: isFirstUserMessage,
-          attachments: attachments?.map((a) => {
-            const groups = a.tool_groups
-            return {
-              name: a.name,
-              path: a.path,
-              type: a.type,
-              ...(groups ? { tool_groups: groups } : {}),
-            }
-          }) || undefined,
-          user_instructions: userInstructions,
-          feature_flags: {
-            enable_3d: THREE_D_MODE_AVAILABLE && Boolean(settings.appearance.enable3DMode),
+        const agentOptions = {
+          max_tokens: settings.model.maxTokens,
+          ...(settings.model.contextWindow > 0 ? { context_window: settings.model.contextWindow } : {}),
+          reasoning_effort: settings.model.reasoningEffort,
+          auto_condense: settings.agent.useAutoCondense,
+          max_consecutive_mistakes: settings.agent.maxConsecutiveMistakes,
+          code_timeout: settings.agent.codeExecutionTimeout,
+          auto_render: settings.agent.autoRenderResults,
+          confirm: settings.agent.requireConfirmation,
+        }
+        const api = typeof window !== 'undefined' ? window.electronAPI : undefined
+        if (!api?.piStartRun) throw new Error('TS agent host IPC 不可用（Electron preload 未加载）')
+        // Main-owned TS agent host (persistent Pi runtime).
+        const accepted = await api.piStartRun({
+          conversationId,
+          workspacePath: workspacePath || null,
+          text,
+          userInstructions: userInstructions ?? null,
+          options: agentOptions,
+          attachments: attachments?.map((a) => ({
+            name: a.name,
+            path: a.path,
+            type: a.type,
+            tool_groups: a.tool_groups,
+          })),
+          config: {
+            protocol: settings.model.protocol,
+            model: settings.model.modelName,
+            base_url: settings.model.baseURL || '',
+            api_key: settings.model.apiKey,
           },
         })
+        if (!accepted?.accepted) {
+          throw new Error(accepted?.error || 'agent run refused')
+        }
+        if (accepted.runId && get().runStates[conversationId] !== 'idle') {
+          _runConversation.set(accepted.runId, conversationId)
+          _conversationRunId.set(conversationId, accepted.runId)
+        }
       } catch (error: any) {
-        console.error('[chatStore] chat.user_message 失败:', error)
+        console.error('[chatStore] agent run start 失败:', error)
         const rawMsg = error?.message || String(error)
         // 人性化常见的前端错误
         let friendlyMsg = rawMsg
@@ -818,40 +898,96 @@ export const useChatStore = create<ChatStore>((set, get) => {
           text: friendlyMsg,
           parts: [createErrorMessagePart(friendlyMsg, ts)],
         })
-        set({ isStreaming: false, isCancelling: false, workflowPlanActive: false })
+        set((s) => ({
+          runStates: { ...s.runStates, [conversationId]: 'idle' },
+          ...(s.activeConversationId === conversationId
+            ? { isStreaming: false, isCancelling: false }
+            : {}),
+        }))
       }
     },
 
-    abortTask: async (workspacePathOverride?: string | null) => {
-      // 立即设置 streaming 为 false 以提高 UI 响应速度
-      set({ isStreaming: false, isCancelling: true })
-      // 添加用户可见的取消消息
-      const ts = Date.now()
-      const text = '⏹️ Task cancelled by user.'
-      get()._addMessage({
-        ts,
-        type: 'say',
-        say: 'text',
-        text,
-        parts: [createSystemTextMessagePart(text, ts)],
-      })
-      // 告诉后端终止进程并释放锁
-      // 我们等待此操作，以便后端有时间清理，
-      // 然后再让用户发送下一条消息
+    abortTask: async (_workspacePathOverride?: string | null) => {
+      const activeConversationId = get().activeConversationId
+      if (!activeConversationId || get().runStates[activeConversationId] !== 'running') return
+      const runId = _conversationRunId.get(activeConversationId)
+      set((s) => ({
+        isStreaming: false,
+        isCancelling: true,
+        runStates: { ...s.runStates, [activeConversationId]: 'cancelling' },
+      }))
       try {
-        const { useAssetStore } = await import('./assetStore')
-        const workspacePath = workspacePathOverride !== undefined
-          ? workspacePathOverride
-          : useAssetStore.getState().workspacePath
-        const result = await pythonClient.send('rpc.agent.interrupt', {
-          workspace_path: workspacePath || undefined,
-        })
-        void result
+        const result = await window.electronAPI?.piCancel(activeConversationId, runId)
+        if (result?.cancelled) return
       } catch (e) {
-        console.warn('[chatStore] rpc.agent.interrupt failed:', e)
-      } finally {
-        set({ isCancelling: false, workflowPlanActive: false })
+        console.warn('[chatStore] piCancel failed:', e)
       }
+      if (_conversationRunId.get(activeConversationId) !== runId) return
+      set((s) => {
+        if (s.runStates[activeConversationId] !== 'cancelling') return {}
+        return {
+          ...(s.activeConversationId === activeConversationId
+            ? { isCancelling: false, isStreaming: true }
+            : {}),
+          runStates: { ...s.runStates, [activeConversationId]: 'running' },
+        }
+      })
+    },
+
+    submitRunningInput: async (text, mode) => {
+      const trimmed = text.trim()
+      if (!trimmed) return { ok: false, error: 'EMPTY' }
+      const state = get()
+      const conversationId = state.activeConversationId
+      if (!conversationId) return { ok: false, error: 'NO_CONVERSATION' }
+      const inputId = uuid()
+      try {
+        const result = await piControl(mode, inputId, trimmed, conversationId, _conversationRunId.get(conversationId))
+        if (result?.ok) {
+          // Echo the user message exactly once, only after the runtime queued it.
+          const ts = Date.now()
+          get()._addMessage({
+            ts, type: 'say', say: 'user_feedback', text: trimmed,
+            parts: [createUserMessagePart({ text: trimmed, ts })],
+          })
+          set((s) => ({
+            pendingInputs: [
+              ...s.pendingInputs,
+              { inputId, conversationId, mode, text: trimmed, status: 'pending', createdAt: ts },
+            ],
+          }))
+          return { ok: true }
+        }
+        if (result?.status === 'not_active') {
+          // No active run: the input is sent as a normal new request instead of
+          // being silently dropped or rewritten.
+          await get().sendMessage(trimmed)
+          return { ok: true }
+        }
+        return { ok: false, error: result?.error || 'REQUEST_FAILED' }
+      } catch (e: any) {
+        return { ok: false, error: e?.message || String(e) }
+      }
+    },
+
+    withdrawRunningInput: async (inputId) => {
+      try {
+        const withdrawConv = get().activeConversationId ?? undefined
+        const withdrawn = await piWithdraw(inputId, withdrawConv, withdrawConv ? _conversationRunId.get(withdrawConv as string) : undefined)
+        if (withdrawn) {
+          set((s) => ({
+            pendingInputs: s.pendingInputs.map((p) =>
+              p.inputId === inputId ? { ...p, status: 'cancelled' } : p
+            ),
+          }))
+        }
+      } catch (e) {
+        console.warn('[chatStore] withdraw input failed:', e)
+      }
+    },
+
+    dismissPendingInput: (inputId) => {
+      set((s) => ({ pendingInputs: s.pendingInputs.filter((p) => p.inputId !== inputId) }))
     },
 
     _addMessage: (message) => {
@@ -870,30 +1006,35 @@ export const useChatStore = create<ChatStore>((set, get) => {
       get()._persistActive()
     },
 
-    _updateMessage: (ts, updates) => {
-      set((state) => ({
-        conversations: state.conversations.map((c) => {
-          if (c.id === state.activeConversationId) {
-            return {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.ts === ts ? { ...m, ...updates } : m
-              ),
+    _updateMessage: (ts, updates, conversationId) => {
+      set((state) => {
+        const targetId = conversationId ?? state.activeConversationId
+        return {
+          conversations: state.conversations.map((c) => {
+            if (c.id === targetId) {
+              return {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.ts === ts ? { ...m, ...updates } : m
+                ),
+              }
             }
-          }
-          return c
-        }),
-      }))
+            return c
+          }),
+        }
+      })
       // 仅在消息最终确定时持久化（不是 partial/streaming）
       if (!updates.partial) {
-        get()._persistActive()
+        get()._persistActive(conversationId)
       }
     },
 
-    _persistActive: () => {
+    _persistActive: (conversationId) => {
       const state = get()
       if (!state._persistenceReady) return
-      const conv = state.activeConversation()
+      const conv = conversationId
+        ? state.conversations.find((c) => c.id === conversationId) ?? null
+        : state.activeConversation()
       if (!conv) return
       import('@/stores/assetStore').then(({ useAssetStore }) => {
         const wp = useAssetStore.getState().workspacePath
@@ -919,7 +1060,8 @@ useAssetStore.subscribe((state, prev) => {
         activeConversationId: null,
         isStreaming: false,
         isCancelling: false,
-        workflowPlanActive: false,
+        runStates: {},
+        pendingInputs: [],
         _persistenceReady: false,
       })
       useChatStore.getState().loadFromDisk()

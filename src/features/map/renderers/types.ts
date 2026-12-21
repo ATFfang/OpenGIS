@@ -23,6 +23,8 @@ import type { MapLayerDefinition } from '@/services/geo'
  */
 export interface RendererContext {
   map: maplibregl.Map
+  /** Export instances must not publish classification to the interactive legend cache. */
+  isolated?: boolean
 
   /**
    * 在样式已加载的情况下添加图层并同步到 `managedLayerIds` 跟踪集合。

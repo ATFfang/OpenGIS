@@ -461,14 +461,13 @@ def _run_exec(code: str, namespace: dict[str, Any]) -> None:
     sys.stdout = captured
     output: Any = None
     try:
-        # Prefer eval for single-expression code so the expression value
-        # becomes the CodeOutput.output — mirrors LocalPythonInterpreter.
-        compiled = None
         try:
             compiled = compile(code, "<agent>", "eval")
-            output = eval(compiled, namespace, namespace)
         except SyntaxError:
             exec(compile(code, "<agent>", "exec"), namespace, namespace)
+        else:
+            # A runtime SyntaxError must not replay side effects.
+            output = eval(compiled, namespace, namespace)
     except BaseException:  # noqa: BLE001 — we *want* to catch everything
         tb = traceback.format_exc()
         try:
@@ -506,11 +505,8 @@ def _autosave_open_plots(namespace: dict[str, Any]) -> None:
     open, we save it and emit the usual ``plot_saved`` event.
     """
     save_plot_fn = namespace.get("save_plot")
-    if not callable(save_plot_fn):
-        return
-    try:
-        import matplotlib.pyplot as plt
-    except Exception:
+    plt = sys.modules.get("matplotlib.pyplot")
+    if not callable(save_plot_fn) or plt is None:
         return
 
     for fig_num in list(plt.get_fignums()):

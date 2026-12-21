@@ -29,7 +29,6 @@ interface AppSettings {
     modelName: string
     apiKey?: string
     baseURL?: string
-    temperature: number
     maxTokens: number
   }
   python: {
@@ -54,7 +53,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   model: {
     provider: 'openai',
     modelName: 'gpt-4o',
-    temperature: 0.7,
     maxTokens: 4096,
   },
   python: {
@@ -82,7 +80,7 @@ function getProjectsPath(): string {
   return join(app.getPath('userData'), PROJECTS_FILE)
 }
 
-async function loadSettings(): Promise<AppSettings> {
+export async function loadSettings(): Promise<AppSettings> {
   const settingsPath = getSettingsPath()
 
   if (!existsSync(settingsPath)) {
@@ -92,6 +90,8 @@ async function loadSettings(): Promise<AppSettings> {
   try {
     const content = await readFile(settingsPath, 'utf-8')
     const saved = JSON.parse(content)
+    if (saved.model) delete saved.model.temperature
+    if (saved.agent) delete saved.agent.debugMode
     return deepMerge(DEFAULT_SETTINGS, saved)
   } catch {
     return { ...DEFAULT_SETTINGS }

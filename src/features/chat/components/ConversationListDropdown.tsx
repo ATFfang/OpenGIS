@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { MessageSquare, Pencil, Trash2 } from 'lucide-react'
 import { useChatStore } from '@/stores/chatStore'
 import { useT } from '@/i18n'
 import type { ChatMessage } from '@/types/chat'
 
 interface ConversationListDropdownProps {
+  anchorRef: RefObject<HTMLDivElement | null>
   conversations: { id: string; title: string; messages: ChatMessage[]; updatedAt: number }[]
   activeId: string | null
   onSelect: (id: string) => void
@@ -13,6 +14,7 @@ interface ConversationListDropdownProps {
 }
 
 export function ConversationListDropdown({
+  anchorRef,
   conversations,
   activeId,
   onSelect,
@@ -20,7 +22,6 @@ export function ConversationListDropdown({
   onClose,
 }: ConversationListDropdownProps) {
   const t = useT()
-  const ref = useRef<HTMLDivElement>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState('')
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -34,13 +35,13 @@ export function ConversationListDropdown({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
+      if (anchorRef.current && !anchorRef.current.contains(event.target as Node)) {
         onClose()
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [onClose])
+  }, [anchorRef, onClose])
 
   const finishRename = (id: string) => {
     const trimmed = editingTitle.trim()
@@ -52,8 +53,10 @@ export function ConversationListDropdown({
 
   return (
     <div
-      ref={ref}
-      className="absolute right-0 top-full mt-1 w-64 max-h-80 overflow-y-auto bg-bg-primary border border-border rounded-xl shadow-xl z-[999] animate-fade-in"
+      className="app-region-no-drag absolute right-0 top-full mt-1 w-64 max-h-80 overflow-y-auto bg-bg-primary border border-border rounded-xl shadow-xl z-[999] animate-fade-in"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !editingId) onClose()
+      }}
       style={{ scrollbarWidth: 'thin' }}
     >
       <div className="p-2">
@@ -63,12 +66,11 @@ export function ConversationListDropdown({
         {conversations.map((conversation) => (
           <div
             key={conversation.id}
-            className={`group flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer transition-all duration-150 ${
+            className={`group flex items-center gap-2 px-2 py-2 rounded-lg transition-all duration-150 ${
               conversation.id === activeId
                 ? 'bg-accent-primary/10 text-accent-primary'
                 : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
             }`}
-            onClick={() => onSelect(conversation.id)}
           >
             <MessageSquare className="w-3.5 h-3.5 shrink-0" />
             <div className="flex-1 min-w-0">
@@ -90,16 +92,14 @@ export function ConversationListDropdown({
                   }}
                 />
               ) : (
-                <p
-                  className="text-[12px] truncate leading-tight"
-                  onDoubleClick={(event) => {
-                    event.stopPropagation()
-                    setEditingTitle(conversation.title || t.chat.newConversation)
-                    setEditingId(conversation.id)
-                  }}
+                <button
+                  type="button"
+                  className="block w-full truncate text-left text-[12px] leading-tight"
+                  aria-current={conversation.id === activeId || undefined}
+                  onClick={() => onSelect(conversation.id)}
                 >
                   {conversation.title || t.chat.newConversation}
-                </p>
+                </button>
               )}
               <p className="text-[10px] text-text-muted mt-0.5">
                 {conversation.messages.length} {t.chat.messages}
@@ -112,7 +112,7 @@ export function ConversationListDropdown({
                   setEditingTitle(conversation.title || t.chat.newConversation)
                   setEditingId(conversation.id)
                 }}
-                className="opacity-0 group-hover:opacity-100 p-1 text-text-muted hover:text-accent-primary rounded transition-all"
+                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-text-muted hover:text-accent-primary rounded transition-all"
                 title={t.chat.renameConversation}
               >
                 <Pencil className="w-3 h-3" />
@@ -122,7 +122,7 @@ export function ConversationListDropdown({
                   event.stopPropagation()
                   onDelete(conversation.id)
                 }}
-                className="opacity-0 group-hover:opacity-100 p-1 text-text-muted hover:text-accent-danger rounded transition-all"
+                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-text-muted hover:text-accent-danger rounded transition-all"
                 title={t.chat.deleteConversation}
               >
                 <Trash2 className="w-3 h-3" />

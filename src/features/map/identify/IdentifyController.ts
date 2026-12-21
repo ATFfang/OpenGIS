@@ -17,6 +17,7 @@
  */
 import maplibregl from 'maplibre-gl'
 import { mapEngine } from '../engine/MapEngine'
+import type { MapHit } from '../engine/DeckLayerManager'
 import { useMapStore } from '@/stores/mapStore'
 import type { MapLayerDefinition } from '@/services/geo'
 
@@ -230,19 +231,7 @@ export class IdentifyController {
 
   private doHover(e: maplibregl.MapMouseEvent): void {
     const layers = this.getQueryableLayerIds()
-    if (layers.length === 0) {
-      this.tooltip.hide()
-      this.map.getCanvas().style.cursor = ''
-      this.clearHover()
-      return
-    }
-
-    let features: maplibregl.MapGeoJSONFeature[] = []
-    try {
-      features = this.map.queryRenderedFeatures(e.point, { layers }) as any
-    } catch {
-      features = []
-    }
+    const features = mapEngine.queryMapHits(e.point, layers)
 
     if (features.length === 0) {
       this.tooltip.hide()
@@ -273,7 +262,7 @@ export class IdentifyController {
     this.clearHover()
   }
 
-  private setHover(feature: maplibregl.MapGeoJSONFeature): void {
+  private setHover(feature: MapHit): void {
     const id = feature.id
     if (id === undefined || id === null) return
     if (this.hoveredFeature) {
@@ -333,23 +322,16 @@ export class IdentifyController {
 
   private handleClick(e: maplibregl.MapMouseEvent): void {
     const layers = this.getQueryableLayerIds()
-    if (layers.length === 0) return
-
-    let features: maplibregl.MapGeoJSONFeature[] = []
-    try {
-      features = this.map.queryRenderedFeatures(e.point, { layers }) as any
-    } catch {
-      features = []
-    }
+    const features = mapEngine.queryMapHits(e.point, layers, true)
     if (features.length === 0) {
       useMapStore.getState().clearIdentifiedFeatures()
       return
     }
 
     // Cluster 特殊处理：点到 cluster-circle 时放大
-    const clusterFeature = features.find(
-      (f) => f.layer.id.endsWith('-cluster-circle') && f.properties?.cluster,
-    )
+    const first = features[0]
+    const clusterFeature = first.layer.id.endsWith('-cluster-circle') && first.properties?.cluster
+      ? first : undefined
     if (clusterFeature) {
       const clusterId = clusterFeature.properties!.cluster_id as number
       const sourceId = clusterFeature.source
@@ -399,7 +381,7 @@ function findDef(defId: string): MapLayerDefinition | null {
 }
 
 function buildTooltipHtml(
-  feature: maplibregl.MapGeoJSONFeature,
+  feature: MapHit,
   def: MapLayerDefinition | null,
   totalHits: number,
 ): string {

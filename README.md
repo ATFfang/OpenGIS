@@ -44,14 +44,14 @@
 
 ## 1. Introduction
 
-OpenGIS is an Agent-based open-source GIS desktop application. It is not a simple "map + chat box" — it brings **GIS data management, map rendering, spatial analysis, cartographic export, workflows, background workers, reusable operations, memory systems, and tool governance** together in a single desktop environment.
+OpenGIS is an Agent-based open-source GIS desktop application. It is not a simple "map + chat box" — it brings **GIS data management, map rendering, spatial analysis, cartographic export, reusable operations, memory systems, and tool governance** together in a single desktop environment.
 
-The project is under active development. The current goal is not to replace all capabilities of ArcGIS Pro / QGIS, but to explore a more natural way of working with GIS: users describe intent in natural language, and the Agent reads data, runs code, calls map capabilities, generates charts, accumulates scripts and Operations within a governed tool system — with results displayed directly on the map, in chat, dashboards, or the cartographic canvas.
+The project is under active development. The current goal is not to replace all capabilities of ArcGIS Pro / QGIS, but to explore a more natural way of working with GIS: users describe intent in natural language, and the Agent reads data, runs code, calls map capabilities, generates charts, accumulates scripts and Operations within a governed tool system — with results displayed directly on the map, in Chat, or as exported map files.
 
 <p align="center">
   <img src="resources/assets/0.png" alt="Main UI: Map + Chat + Multi-panel Layout" width="100%" />
 </p>
-<p align="center"><sub>Main UI: Left — Resources / Layers / Workflow / Operation / Worker panels · Center — Map / Code / Layout Composer · Right — Agent Chat.</sub></p>
+<p align="center"><sub>Main UI: Left — Resources / Layers / Operation panels · Center — Map / Code · Right — Agent Chat.</sub></p>
 
 <br>
 <p align="center">
@@ -75,12 +75,6 @@ The project is under active development. The current goal is not to replace all 
 </p>
 <p align="center"><sub>Supports vector, raster, categorized styling, graduated styling, style variables, layer ordering, map camera control, and more.</sub></p>
 
-<br>
-<p align="center">
-  <img src="resources/assets/3.png" alt="Workflow DAG Editor" width="100%" />
-</p>
-<p align="center"><sub>Workflows organize multi-step tasks as DAGs, with structured input/output descriptions passed between nodes.</sub></p>
-
 ## 2. Feature Overview
 
 ### 2.1 Agent Capabilities
@@ -88,26 +82,21 @@ The project is under active development. The current goal is not to replace all 
 - **Function-call Agent Loop**: Structured tool calls as the primary path, avoiding the old CodeAct era of guessing code blocks and tool calls from plain text.
 - **Code Execution**: Controlled Python execution for ad-hoc GIS analysis, data cleaning, charting, and long-tail algorithm validation.
 - **Tool Governance**: All tools go through unified schema, permissions, result normalization, event archiving, and frontend display.
-- **Plan / Sub-Agent / Workflow**: Plan, Subagent, and Workflow all share the same session / run / MessagePart protocol.
 - **Memory & Knowledge Retention**: Structured MemoryStore, ContextProjector, KnowledgeExtractor, and FailureMemory jointly manage context and experience.
 - **Operation Reuse**: A complex analysis can be distilled into an editable, verifiable, runnable, workspace-shareable Operation.
-- **Worker Background Tasks**: With user approval, the Agent can create / restart / pause / delete resident Python Workers for dynamic data ingestion and real-time map rendering.
 
 ### 2.2 GIS & Map Capabilities
 
 - **Vector Data**: GeoJSON, CSV, Shapefile, KML, GeoPackage, and other common formats.
 - **Raster Data**: GeoTIFF / TIFF parsing, hybrid frontend/backend rendering, server-side tiles, color ramps, and transparency control.
 - **Map Rendering**: MapLibre GL JS with point / line / polygon, categorized styling, graduated styling, size variables, opacity variables, ordering variables, labels, filters, and highlights.
-- **Dynamic Maps**: Workers continuously push `rpc.ui.map.dynamic_layer_update` via stdout JSON protocol for real-time layer updates.
 - **3D View**: Map pitch / bearing control with basic extrusion styles.
-- **Cartographic Canvas**: Layout Composer supports map frames, scale bars, north arrows, legends, canvas ratios, image export, and is designed for ArcGIS / QGIS-style extensibility.
+- **Agent cartography**: Export high-resolution maps from Chat with map frames, scale bars, north arrows and legends. Save PNG and PDF layouts and revise them in later turns.
 - **Data Pivot**: Layers / files can open a data pivot panel with tables, statistics, field distributions, and Agent analysis results displayed separately.
 
 ### 2.3 Automation & Extensibility
 
-- **Workflow**: DAG-based multi-step analysis where nodes describe what they receive from upstream and what they output.
 - **Operation**: Software-level atomic operations with input/output schemas, dependencies, code, documentation, and run history.
-- **Worker**: Resident Python service packages structured as `main.py + config.json + manifest.json + src/`, suitable for real-time data, API polling, and dynamic rendering.
 - **Project Skills**: Skills are project-level capability / knowledge packages, distinct from tools. Tools are functions the Agent can call directly; Skills are user-injected context, flows, constraints, or capability sets.
 - **Run Archive**: Every Agent execution round is archived as an event stream of tool calls, MessageParts, artifacts, and metadata.
 
@@ -115,34 +104,26 @@ The project is under active development. The current goal is not to replace all 
 
 ### 3.1 Process Model
 
-OpenGIS uses a hybrid architecture of **Electron shell + React Renderer + Python Sidecar + Python subprocess / Worker**:
+Each turn uses an isolated TypeScript Pi process running on the Node.js runtime bundled with Electron. Python hosts sessions, permissions, GIS tools and the execution sandbox.
 
 ```text
-Electron Main
-  ├─ Window, menu, file system, settings, Python sidecar lifecycle
-  │
-  └─ Renderer (React + TypeScript)
-       ├─ MapLibre map rendering
-       ├─ Chat / MessagePart UI
-       ├─ Layers, assets, Operation, Workflow, Worker, Layout Composer
-       └─ JSON-RPC Dispatcher: handles Python -> UI reverse RPC
-
-Python Sidecar (FastAPI + uvicorn + LiteLLM)
-  ├─ WebSocket JSON-RPC service
-  ├─ Agent loop / session / memory / tool runtime
-  ├─ GIS / OSM / datasource / raster / operation / workflow / worker integration
-  ├─ Per-turn code execution subprocess
-  └─ Resident Worker processes
+Electron 45 / Node 24
+  React UI + MapLibre ↔ Pi (local map channel)
+        ↕ WebSocket JSON-RPC
+  Python host (sessions, memory, approvals, archives)
+        ├── stdin/stdout JSON Lines ↔ Pi Agent Core (TypeScript) ↔ LLM
+        ├── ToolRuntime → GIS / OSM / data sources / Operations
+        └── execute_code / run_script_file → Python subprocess
 ```
 
 | Layer | Technology | Responsibilities | Key Directories |
 |---|---|---|---|
-| Electron Main | Electron 30 + Node | Window, menu, IPC, Python sidecar lifecycle | `electron/` |
+| Electron Main | Electron 45 + Node | Window, menu, IPC, Python sidecar lifecycle | `electron/` |
 | Renderer | React 18 + TypeScript + Zustand | UI, map, layer state, reverse RPC handlers | `src/features/`, `src/services/`, `src/stores/` |
 | Map Engine | MapLibre GL JS | WebGL map, source/layer sync, export | `src/features/map/` |
-| Python Sidecar | FastAPI + uvicorn + LiteLLM | JSON-RPC, Agent, Tool, Workflow, Worker | `python-backend/opengis_backend/` |
+| Python | FastAPI + uvicorn | JSON-RPC, ToolRuntime, GIS | `python-backend/opengis_backend/` |
 | Python Execution | subprocess runner | Agent-generated Python code execution | `agent/execution/` |
-| Resident Worker | Python process | Background dynamic data, continuous rendering | `worker/` |
+| Pi | TypeScript + pi-agent-core + pi-ai + pi-coding-agent | Agent loop, streaming, tool calls, compaction | `electron/agent/pi.ts` |
 
 ### 3.2 Communication: Bidirectional JSON-RPC
 
@@ -154,48 +135,40 @@ Renderer -> Python
   rpc.code.run_script
   rpc.runs.list / get
   rpc.agent.*
-  rpc.worker.*
 
 Python -> Renderer
-  rpc.ui.map.add_layer_from_geojson
-  rpc.ui.map.dynamic_layer_update
-  rpc.ui.map.set_layer_style
+  rpc.agent.open_map_channel
   rpc.ui.ask.*
   chat / event notification
+
+Pi -> Renderer (desktop)
+  rpc.ui.map.*
 ```
 
-The frontend `src/services/pythonClient.ts` handles WebSocket connection, request timeouts, notification dispatch, and dynamic map event buffering. Inbound `rpc.ui.*` notifications go to `src/services/rpc/handlers/` and ultimately write to Zustand stores or directly invoke MapEngine.
+The frontend `src/services/pythonClient.ts` handles WebSocket connection, request timeouts, notification dispatch. Inbound `rpc.ui.*` notifications go to `src/services/rpc/handlers/` and ultimately write to Zustand stores or directly invoke MapEngine.
 
 Key principles:
 
 - **Map state lives in the frontend**: Python does not hold MapLibre handles; all layer state is authoritative in the frontend store.
-- **Heavy computation in Python**: Spatial analysis, raster processing, model inference, Operations, and Workers run in Python.
-- **UI operations via reverse RPC**: Python tools command the frontend to load layers, update styles, and switch views through `rpc.ui.map.*`.
-- **Dynamic data via notification stream**: Worker stdout outputs one line of JSON; the sidecar parses and forwards it to the frontend dynamic handler.
+- **Heavy computation in Python**: Spatial analysis, raster processing, and Operations run in Python.
+- **UI operations via reverse RPC**: The first map action opens a local connection for that run. Pi then invokes renderer `rpc.ui.map.*` handlers directly.
 
 ### 3.3 Agent Architecture
 
-The Agent has been upgraded from the old CodeAct to a mainstream function-call architecture with the following layered design:
+Pi handles provider requests, streaming and tool calls. Only OpenGIS tools selected for the run are registered. They execute sequentially through the Python host, which checks names, arguments and permissions. Connection checks and title generation use the same Pi adapters with no tools.
 
-```text
-AgentProfile
-  -> SessionCoordinator
-  -> ContextProjector / ProviderProjector
-  -> LLM function-call streaming
-  -> TurnRunner / LoopKernel
-  -> ToolRuntime / PermissionRuntime
-  -> EventLog / RunArchive / MessagePart
-```
+Pi manages automatic context compaction. Before each inference, including after tool results, `transformContext` uses Pi AI token estimates and the Pi SDK's threshold, cut point and incremental summary functions. Python persists the raw transcript, summary and resume offset. Disabling compaction preserves existing checkpoints and stops new summaries.
+
+Development and backend tests run `electron/agent/pi.ts` directly after dependency installation. Pi selects an initial set of tools for the task and can activate other permitted groups with `load_tools`. A single acknowledged request updates layer style and visibility. The Python execution subprocess starts on demand and is reused until the task ends.
 
 | Module | Responsibilities | Directory |
 |---|---|---|
-| `agent/loop/` | AgentLoop, TurnRunner, LoopKernel, RuntimeControl, loop policy | `python-backend/opengis_backend/agent/loop/` |
+| Pi bridge | JSON Lines, tool dispatch, cancellation | `agent/pi_bridge.py` |
 | `agent/execution/` | ToolRuntime, tool schema, parameter validation, Python execution, auto-install | `agent/execution/` |
-| `agent/context/` | ContextManager, ContextProjector, MemoryStore, compression, failure memory | `agent/context/` |
+| `agent/context/` | ContextManager, ContextProjector, MemoryStore, checkpoint persistence, failure memory | `agent/context/` |
 | `agent/session/` | SessionCoordinator, queue, run session, inbox | `agent/session/` |
 | `agent/governance/` | AgentProfile, PermissionRuntime, permission rules | `agent/governance/` |
 | `agent/telemetry/` | EventLog, MessagePart, RunArchive, script archive, artifacts | `agent/telemetry/` |
-| `agent/workflow/` | Workflow model, storage, output passing, DAG orchestration | `agent/workflow/` |
 
 #### 3.3.1 Function-call First
 
@@ -205,7 +178,7 @@ This addresses several issues from the old CodeAct:
 
 - Agent reply text is no longer mistakenly executed as Python code.
 - Tool parameters are constrained by schema, not natural language parsing.
-- The frontend can uniformly display tools, code, artifacts, Operations, Workers, and errors.
+- The frontend can uniformly display tools, code, artifacts, Operations, and errors.
 - Permission approval, tool pruning, result compression, and run archiving all have unified entry points.
 
 #### 3.3.2 MessagePart Display Protocol
@@ -220,20 +193,12 @@ Agent output is no longer a single mixed block of text, but event-driven `Messag
 | `artifact` | Images, reports, files, layers, etc. |
 | `operation` | Operation run block |
 | `progress` | Current bottom status bar |
-| `plan` | Plan / Workflow progress |
+| `plan` | Plan progress |
 | `error` | Errors and interruptions |
 
 The frontend Chat directly renders MessageParts. Default tool calls are collapsed; Python code is collapsible; execution output is compressed by default; images and locally-referenced Markdown resources are rendered through secure path conversion.
 
-#### 3.3.3 Loop Convergence & Anomaly Protection
-
-The Agent loop does not rely on hard-coded step limits. Instead, it converges based on:
-
-- The model naturally stops with no tool calls.
-- TurnObjective / DeviationGuard detects goal deviation.
-- Loop Anomaly Detector catches repeated tools, repeated failures, and invalid retries.
-- RuntimeControl performs health checks and graceful shutdown for long-running tasks like Workers and Operations.
-- ToolRuntime provides structured feedback on errors, encouraging fixes to the original file / Operation rather than circumventing it.
+Cancellation stops the current Pi process and interrupts the Python executor. A run defaults to 48 provider requests, 128 tool calls and 64 Python executions. Profiles can override these limits.
 
 ### 3.4 Boundaries: Tool, Skill, Operation
 
@@ -241,11 +206,9 @@ Current naming conventions:
 
 | Name | Definition | Example | Lifecycle |
 |---|---|---|---|
-| **Tool** | A function the Agent can call directly, with schema, permissions, and result structure | `read_file`, `edit_file`, `add_layer`, `start_worker` | Built into code |
+| **Tool** | A function the Agent can call directly, with schema, permissions, and result structure | `read_file`, `edit_file`, `add_layer` | Built into code |
 | **Skill** | A user / project injectable knowledge, flow, constraint, or capability package that can influence context and tool selection | External skill packages, project-level docs | Project / user level |
 | **Operation** | A reusable software-level atomic operation with input/output schemas, dependencies, main program, docs, and run history | DBSCAN clustering, KDE, format conversion | Built-in + workspace |
-| **Workflow** | DAG multi-step task orchestration where nodes define input/output descriptions | Academic reports, watershed analysis | `.flow.json` |
-| **Worker** | A resident Python service for continuous data processing and dynamic rendering | Flight tracking, dynamic points, real-time trajectories | Workspace |
 
 Legacy code sometimes called tools "skills." In the new architecture, avoid mixing: **Tools are tools, external capability packages are Skills, reusable algorithms are Operations.**
 
@@ -256,15 +219,12 @@ All tools are centralized in `python-backend/opengis_backend/tools/`:
 | Tool Group | Representative Tools | Description |
 |---|---|---|
 | File | `read_file`, `write_file`, `edit_file`, `list_directory`, `glob`, `grep` | Fuzzy matching, diff output, read protection, file suggestions |
-| Shell | `bash` | Shell execution with permission governance and risk prompts |
 | Web | `webfetch`, `websearch` | Fetch web pages, real-time search |
-| Map | `list_layers`, `add_layer`, `update_layer_style`, `set_categorized_style`, `set_graduated_style`, `set_layer_order` | Operate frontend maps via reverse RPC |
+| Map | `list_layers`, `add_layer`, `update_layer_style`, `set_categorized_style`, `set_graduated_style`, `set_layer_order` | Invoke renderer map handlers through the Pi channel |
 | Raster | `add_raster`, `get_raster_info`, `set_raster_style` | TIFF / GeoTIFF / server-side tiles / color ramps |
 | OSM | `osm_call` | Nominatim + Overpass for OSM data |
 | DataSource | `datasource_call` | Built-in data sources |
-| Workflow | `create_workflow`, `run_workflow`, etc. | Create, read, save, execute Workflows |
 | Operation | `list_operations`, `run_operation`, `edit_operation`, `validate_operation` | Run and maintain reusable operations |
-| Worker | `start_worker`, `start_dynamic_map_worker`, `restart_worker`, `wait_worker_update`, `pause_worker`, `delete_worker` | Resident background services |
 | Report | `export_map_snapshot`, `write_report_section`, `export_report_pdf` | Reports and export |
 | Subagent | `run_subagent` | Sub-agent execution |
 | Debug | `debug_agent_context` | Context and tool exposure debugging |
@@ -319,36 +279,11 @@ This event-sourced structure enables the frontend to:
 
 - Render Chat in real time.
 - Recover historical runs.
-- Display tool calls, code, Operations, Workers, and Artifacts.
+- Display tool calls, code, Operations, and Artifacts.
 - Detect abnormal endings and backfill running status.
 - Offload long outputs to artifact pointers to prevent UI and context from freezing on large JSON.
 
-### 3.8 Workflow Architecture
-
-Workflow is DAG orchestration, not simple prompt templates. Each node needs to describe:
-
-- What it receives from upstream.
-- What task it executes.
-- What it outputs to downstream.
-- Whether to retry on failure.
-
-Workflow files are typically stored as `.flow.json`. Built-in workflows are located in project resources or the workspace's `.opengis/workflows/`. Users can also have the Agent create and save workflows.
-
-Execution flow:
-
-```text
-Workflow document
-  -> parse nodes / edges
-  -> topological sort
-  -> node session
-  -> node output summary + artifact
-  -> downstream context
-  -> final report
-```
-
-The frontend Workflow UI and Plan UI share the MessagePart protocol but display differently: Workflow emphasizes DAG progress, Plan emphasizes current task steps.
-
-### 3.9 Operation Architecture
+### 3.8 Operation Architecture
 
 Operation is a more stable reuse unit than scripts. It distills a complex exploration into a reusable, modifiable, verifiable atomic capability.
 
@@ -377,63 +312,7 @@ The Agent can:
 
 The frontend Operation panel uses a list + detail structure, and Chat also displays run status and results as independent Operation blocks.
 
-### 3.10 Worker Architecture
-
-Worker is a resident Python service suitable for:
-
-- Continuously polling external APIs.
-- Real-time reading of dynamic data.
-- Continuous data stream processing.
-- Pushing dynamic points, trajectories, and status to the map.
-
-Worker service package structure:
-
-```text
-worker/<name>-<worker_id>/
-  main.py              # Single entry point
-  opengis_worker.py    # Auto-generated OpenGIS helper, should not be manually edited
-  config.json          # worker_id, interval_seconds, layer ids, API parameters
-  manifest.json        # Service metadata, permissions, dynamic layer declarations
-  README.md
-  stdout.log
-  stderr.log
-  metadata.json
-  src/
-    datasource.py      # Data fetching
-    service.py         # State and business logic
-    publisher.py       # OpenGIS output adapter
-```
-
-Dynamic map protocol:
-
-```python
-from opengis_worker import emit_moving_objects
-
-emit_moving_objects(
-    point_layer_id="live_points",
-    track_layer_id="live_tracks",
-    points=[{"id": "p1", "lon": 121.5, "lat": 31.2}],
-    tracks={"p1": [[121.5, 31.2], [121.51, 31.21]]},
-    sequence=1,
-)
-```
-
-The helper outputs to stdout:
-
-```json
-{"opengis_method":"rpc.ui.map.dynamic_layer_update","params":{...}}
-```
-
-The worker manager parses stdout, supplements `worker_id`, `worker_name`, `workspace_path`, `worker_started_at`, and forwards to the frontend. The frontend dynamic handler updates the layer store and instantly syncs MapLibre sources.
-
-Constraints:
-
-- Default max of two running workers.
-- Start, restart, pause, and delete require permission governance.
-- Background continuous tasks must use workers, not `execute_code`.
-- Entry point must be `main.py`; auxiliary modules are allowed but multiple entry points are not.
-
-### 3.11 Map & Rendering Architecture
+### 3.9 Map & Rendering Architecture
 
 The frontend map is managed by `src/features/map/engine/MapEngine.ts`. Renderers are split across `src/features/map/renderers/`:
 
@@ -459,7 +338,7 @@ The style system supports:
 - Size variables, opacity variables, ordering variables.
 - Labels / symbols / legends / filters.
 
-### 3.12 Raster Architecture
+### 3.10 Raster Architecture
 
 Raster loading uses a hybrid frontend/backend strategy:
 
@@ -470,20 +349,11 @@ Raster loading uses a hybrid frontend/backend strategy:
 
 Mainstream WebGIS typically renders server-side rasters as PNG / JPEG tiles or Cloud Optimized GeoTIFF window reads. OpenGIS currently uses PNG tiles and image sources, with potential future enhancement for COG / pyramids / overviews.
 
-### 3.13 Layout Composer
+### 3.11 Agent Cartography
 
-Layout Composer is a canvas system for cartographic export, targeting the basic mapping workflow of ArcGIS / QGIS:
+Use Chat to export map layouts with configurable paper size, titles, legends, scale bars and north arrows. OpenGIS supports PNG, PDF, map books, and georeferenced exports of eligible map frames. See the [cartography specification](docs/agent-cartography.spec.md).
 
-- Define canvas ratios: 16:9, 4:3, 1:1, custom.
-- Add map frames with adjustable position, size, and internal viewport.
-- Add scale bars, north arrows, legends.
-- Adjust background, borders, fonts, colors, transparency.
-- Export images.
-- Expose canvas elements as Agent tools for natural-language cartography.
-
-Current implementation is in `src/features/layout-composer/`.
-
-### 3.14 Permissions & Security
+### 3.12 Permissions & Security
 
 OpenGIS is not a hard sandbox product, but provides multiple safety layers:
 
@@ -492,12 +362,11 @@ OpenGIS is not a hard sandbox product, but provides multiple safety layers:
 | WebSocket | Local loopback + startup token |
 | ToolRuntime | Tool permission policy: ask / allow / deny |
 | Shell / File | Risk action logging, approval UI, read-before-write protection |
-| Worker | Start / restart / delete approval, max running limit |
 | RunArchive | Complete event and tool call audit trail |
 | Workspace | Git snapshot, rollback capable |
 | Python Execution | Subprocess isolation, interruptible, process tree cleanup |
 
-### 3.15 Project Directory
+### 3.13 Project Directory
 
 ```text
 OpenGIS/
@@ -508,10 +377,7 @@ OpenGIS/
       map/                          # MapLibre engine / renderers / identify
       layers/                       # Layer management and style panel
       assets/                       # File asset browsing
-      workflows/                    # Workflow editor
       operations/                   # Operation UI
-      workers/                      # Worker management panel
-      layout-composer/              # Cartographic canvas
       pivot/                        # Data pivot
       settings/                     # Settings
     services/
@@ -522,12 +388,11 @@ OpenGIS/
     opengis_backend/
       agent/                        # Agent architecture
       tools/                        # Tool registry and built-in tools
-      integrations/                 # GIS / OSM / QGIS / datasource
+      integrations/                 # GIS / OSM / datasource
       operations/                   # Built-in Operations
-      worker/                       # Worker manager and protocol
       runs/                         # RunArchive
       rpc/                          # WebSocket JSON-RPC handler
-      workspace/                    # Workspace snapshot / templates
+      workspace/                    # Workspace snapshot
   resources/                        # Icons, screenshots, static assets
   docs/                             # Design records and bug scans
 ```
@@ -538,7 +403,7 @@ OpenGIS/
 
 | Dependency | Version | Required | Description |
 |---|---|---|---|
-| Node.js | >= 18 | Yes | Frontend, Electron, build |
+| Node.js | >= 22.19.0 | Yes | Frontend, Electron, build |
 | Python | >= 3.11 | Yes | Python sidecar and GIS tools |
 | Git | Any | Yes | Workspace snapshot / run rollback |
 | LLM API Key | OpenAI / Anthropic / DeepSeek / MiniMax / GLM / Ollama, etc. | Required for Agent | Basic map features do not require LLM |
@@ -616,7 +481,6 @@ Use File / Open Workspace to select a project directory. OpenGIS creates `.openg
 ```text
 .opengis/
   runs/
-  workflows/
   operations/
   contexts/
   memory/
@@ -624,7 +488,7 @@ Use File / Open Workspace to select a project directory. OpenGIS creates `.openg
   map-layers.json
 ```
 
-Different workspaces have independent layers, runs, Operations, workflows, and memory.
+Different workspaces have independent layers, runs, Operations, and memory.
 
 ## 5. Development Guide
 
@@ -696,26 +560,7 @@ my_operation/
 - Operation description.
 - Applicable scenarios.
 
-### 5.5 Adding Worker Scenarios
-
-Workers should not be written as a single large script. Recommended structure:
-
-```text
-main.py              # Load config, start loop
-src/datasource.py    # Fetch data
-src/service.py       # Update state, trajectories, filters
-src/publisher.py     # emit_dynamic_points / emit_moving_objects
-```
-
-Dynamic maps must ensure:
-
-- Stable layer IDs.
-- Full first frame, subsequent diffs, or use high-level helpers for automatic handling.
-- Stable feature IDs.
-- Monotonically increasing sequence.
-- Do not write infinite loops in `execute_code`.
-
-### 5.6 Windows Notes
+### 5.5 Windows Notes
 
 - Paths may contain spaces and Chinese characters; use `Path` / JSON parameters, not shell string concatenation.
 - Python venv paths and Electron packaging paths differ; avoid hardcoding macOS paths.
@@ -724,9 +569,7 @@ Dynamic maps must ensure:
 
 ## 6. Roadmap
 
-- More complete dynamic map protocol: frontend source diff adapter, state monitoring, Worker debug loop.
 - Stronger Operation marketplace: versioning, dependency locking, visual parameter forms, run benchmarks.
-- More complete Layout Composer: legend grouping, map bookmarks, multi-page, PDF export.
 - Larger data rendering: vector tiles, WebGL aggregation, deck.gl / custom high-performance rendering evaluation.
 - Stronger raster pyramids: COG, overviews, server-side window reads, time-series rasters.
 - More mature skills integration: project-level skill registry, skill marketplace, permission isolation.

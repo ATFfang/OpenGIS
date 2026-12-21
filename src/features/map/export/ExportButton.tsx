@@ -53,7 +53,7 @@ export function ExportButton() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="glass rounded-lg w-8 h-8 flex items-center justify-center text-text-secondary hover:text-accent-primary transition-colors"
+        className="map-control-glass rounded-lg w-8 h-8 flex items-center justify-center text-text-secondary hover:text-accent-primary transition-colors"
         title="导出地图为图片"
         disabled={running}
       >

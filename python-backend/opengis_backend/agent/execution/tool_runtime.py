@@ -1,8 +1,7 @@
 """Shared function-call tool runtime for agent loops.
 
 This module is the one place that knows how OpenGIS tool calls are exposed
-to LLMs and executed at runtime. Both the free-form AgentLoop and the
-WorkflowLoop use it, which keeps function-calling behavior consistent.
+to LLMs and executed at runtime.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ import time
 from typing import Any, Callable, Optional
 
 from opengis_backend.agent.execution.code_validation import validate_execute_code_payload
-from opengis_backend.agent.execution.python_execution import PythonExecutionRuntime
+from opengis_backend.agent.execution.python_execution import PythonExecutionFailed, PythonExecutionRuntime
 from opengis_backend.agent.execution.tool_helpers import (
     artifact_hints,
     merge_metadata,
@@ -27,6 +26,7 @@ from opengis_backend.agent.execution.tool_helpers import (
 from opengis_backend.agent.execution.tool_arguments import ToolArgumentContract
 from opengis_backend.agent.execution.tool_output import ToolOutputRuntime
 from opengis_backend.agent.execution.tool_result import ToolExecutionResult
+from opengis_backend.agent.execution.tool_semantics import resolve_consolidated_call
 from opengis_backend.agent.execution.tool_schemas import (
     CODE_ONLY_TOOLS,
     EXECUTE_CODE_SCHEMA,
@@ -41,6 +41,22 @@ from opengis_backend.agent.governance.permission import (
 logger = logging.getLogger(__name__)
 
 
+# Pi tools with the renderer's exact argument contract. No GIS conversion or
+# sandbox startup is needed. Never construct an RPC name from model input.
+_MAP_REQUESTS = {
+    "list_layers": "rpc.ui.map.list_layers",
+    "get_map_state": "rpc.ui.map.get_state",
+    "get_layer": "rpc.ui.map.get_layer",
+    "query_features": "rpc.ui.map.query_features",
+    "zoom_to_layer": "rpc.ui.map.zoom_to_layer",
+    "remove_layer": "rpc.ui.map.remove_layer",
+    "update_layer_style": "rpc.ui.map.update_layer_style",
+    "set_layer_label": "rpc.ui.map.set_layer_label",
+    "set_layer_order": "rpc.ui.map.set_layer_order",
+    "set_basemap_visibility": "rpc.ui.map.set_basemap_visibility",
+}
+
+
 class ToolRuntime:
     """Execute LLM tool calls against executable tools and the code sandbox."""
 
@@ -48,9 +64,11 @@ class ToolRuntime:
         self,
         *,
         tool_schemas: list[dict],
+        validation_schemas: list[dict] | None = None,
         tool_callables: dict[str, Callable],
         executor_call: Callable[[str], Any],
         permission_runtime: PermissionRuntime | None = None,
+        map_request: Callable[[str, dict], Any] | None = None,
         output_runtime: ToolOutputRuntime | None = None,
         progress_callback: Optional[Callable[[str, str], None]] = None,
         execution_output_callback: Optional[Callable[[str], None]] = None,
@@ -59,7 +77,10 @@ class ToolRuntime:
     ) -> None:
         self.tool_schemas = tool_schemas
         self.tool_callables = tool_callables
-        self.argument_contract = ToolArgumentContract(tool_schemas)
+        self.map_request = map_request
+        self.argument_contract = ToolArgumentContract(
+            validation_schemas if validation_schemas is not None else tool_schemas
+        )
         self.executor_call = executor_call
         self.permission_runtime = permission_runtime
         self.output_runtime = output_runtime
@@ -77,10 +98,37 @@ class ToolRuntime:
         )
         self._async_loop: asyncio.AbstractEventLoop | None = None
 
-    def execute(self, tool_name: str, arguments: dict[str, Any] | None) -> ToolExecutionResult:
+    def execute(self, tool_name: str, arguments: dict[str, Any] | None, preauthorized: bool = False) -> ToolExecutionResult:
         """Execute a tool call and return a string payload for the LLM."""
         args = arguments or {}
         t0 = time.monotonic()
+        # T5: resolve consolidated action -> canonical tool BEFORE permission,
+        # validation and accounting. The outer name never grants authority.
+        try:
+            resolution = resolve_consolidated_call(tool_name, args)
+        except ValueError as exc:
+            content = json.dumps(
+                {"success": False, "error": "invalid_tool_arguments", "message": str(exc)},
+                ensure_ascii=False,
+            )
+            return ToolExecutionResult(
+                name=tool_name,
+                arguments=args,
+                content=content,
+                error="invalid_tool_arguments",
+                duration_ms=(time.monotonic() - t0) * 1000,
+                title=f"{tool_name} invalid arguments",
+                metadata={"validation": "consolidated_arguments"},
+            )
+        if resolution is not None:
+            canonical_name, canonical_args = resolution
+            result = self.execute(canonical_name, canonical_args)
+            result.metadata = {
+                **(result.metadata or {}),
+                "requested_tool": tool_name,
+                "requested_action": args.get("action"),
+            }
+            return result
         if tool_name == "execute_code":
             validation_error = validate_execute_code_payload(str(args.get("code") or ""))
             if validation_error:
@@ -129,13 +177,22 @@ class ToolRuntime:
                     },
                 )
             args = prepared.arguments
+        # ``preauthorized`` is only set by the TS-host tool executor after the
+        # TS permission authority already decided this exact top-level call
+        # (bound by a signed per-call authorization). Inner tool calls from
+        # execute_code still evaluate permissions and route ASK to TS.
         decision = (
-            self.permission_runtime.evaluate(tool_name, args)
-            if self.permission_runtime is not None
-            else None
+            None
+            if preauthorized
+            else (
+                self.permission_runtime.evaluate(tool_name, args)
+                if self.permission_runtime is not None
+                else None
+            )
         )
         enforce_permissions = (
-            self.permission_runtime is not None
+            not preauthorized
+            and self.permission_runtime is not None
             and getattr(self.permission_runtime.policy, "enforce", False)
         )
         if decision is not None and decision.action != PermissionAction.ALLOW and enforce_permissions:
@@ -185,6 +242,13 @@ class ToolRuntime:
                     bounded.metadata,
                 ),
                 truncated=bounded.truncated,
+            )
+        except PythonExecutionFailed as exc:
+            bounded = self._bound_output(tool_name, exc.content)
+            return ToolExecutionResult(
+                name=tool_name, arguments=args, content=bounded.content, error=str(exc)[:2000],
+                duration_ms=(time.monotonic() - t0) * 1000, title=tool_title(tool_name),
+                metadata=bounded.metadata, truncated=bounded.truncated,
             )
         except Exception as e:  # noqa: BLE001 - tool errors must return to the model
             duration_ms = (time.monotonic() - t0) * 1000
@@ -287,6 +351,10 @@ class ToolRuntime:
                 ensure_ascii=False,
             )
 
+        # This path is reached only after schema, profile and approval checks.
+        method = _MAP_REQUESTS.get(tool_name)
+        if self.map_request is not None and method:
+            return stringify_tool_value(self.map_request(method, arguments))
         value = callable_fn(**arguments)
         if inspect.iscoroutine(value):
             value = self._run_coroutine(value)

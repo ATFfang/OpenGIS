@@ -33,7 +33,6 @@ import {
   FileCode,
   Layers,
   FolderPlus,
-  ScrollText,
   Loader2,
   BarChart3,
   UploadCloud,
@@ -44,9 +43,12 @@ import { useT } from '@/i18n'
 import { useAssetStore, type FileNode, type SortMode } from '@/stores/assetStore'
 import { useMapStore } from '@/stores/mapStore'
 import { useViewStore } from '@/stores/viewStore'
-import { loadGeoFiles, isSupportedExtension } from '@/services/geo'
+import { loadGeoFiles, loadRasterLayerFromPath, isSupportedExtension, LARGE_LAYER_THRESHOLD_BYTES } from '@/services/geo'
+import { isLocalRasterFile } from '@/services/geo/rasterLoader'
+import { readMapFile } from '@/services/geo/readMapFile'
 import { mapEngine } from '@/features/map/engine/MapEngine'
 import { useDialog } from '@/components/Dialog'
+import { ViewportPopup, type PopupPosition } from '@/components/ViewportPopup'
 import { usePivotStore } from '@/stores/pivotStore'
 import { canPivotFile } from '@/features/pivot/pivotData'
 import { targetFromFile } from '@/features/pivot/types'
@@ -60,7 +62,6 @@ const CODE_EXTS = new Set(['.py', '.js', '.ts', '.tsx', '.jsx', '.r', '.ipynb', 
 const TEXT_EXTS = new Set(['.json', '.yaml', '.yml', '.toml', '.xml', '.html', '.css', '.scss', '.sh', '.bash', '.sql', '.md', '.rst', '.txt', '.log', '.ini', '.cfg', '.conf', '.env', '.gitignore', '.editorconfig'])
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.svg', '.gif', '.bmp', '.webp'])
 const CSV_PREVIEW_MAX_BYTES = 5 * 1024 * 1024
-const LARGE_LAYER_THRESHOLD_BYTES = 20 * 1024 * 1024
 
 interface FileImportProgress {
   id: string
@@ -138,12 +139,12 @@ export function AssetExplorer() {
   const setLoading = useAssetStore((s) => s.setLoading)
   const setError = useAssetStore((s) => s.setError)
   const getFilteredNodes = useAssetStore((s) => s.getFilteredNodes)
-  const collapseAll = useAssetStore((s) => s.collapseAll)
   const sortMode = useAssetStore((s) => s.sortMode)
   const setSortMode = useAssetStore((s) => s.setSortMode)
 
   const [showSearch, setShowSearch] = useState(false)
   const [showSortMenu, setShowSortMenu] = useState(false)
+  const sortButtonRef = useRef<HTMLButtonElement>(null)
   const [isFileDragOver, setIsFileDragOver] = useState(false)
   const [dropTargetPath, setDropTargetPath] = useState<string | null>(null)
   const [importProgress, setImportProgress] = useState<FileImportProgress | null>(null)
@@ -292,20 +293,6 @@ export function AssetExplorer() {
     [setSortMode]
   )
 
-  // ─── Open log directory ───────────────────────────────────────
-
-  const handleOpenLogs = useCallback(async () => {
-    const api = (window as any).electronAPI
-    if (!api?.openLogDir) {
-      console.warn('openLogDir not available — running outside Electron?')
-      return
-    }
-    const res = await api.openLogDir()
-    if (!res?.success) {
-      console.error('Failed to open log directory:', res?.error)
-    }
-  }, [])
-
   // ─── Import dropped files/folders into workspace ─────────────
 
   const isImporting = importProgress?.phase === 'scanning' || importProgress?.phase === 'copying'
@@ -408,94 +395,66 @@ export function AssetExplorer() {
   // ─── Render ───────────────────────────────────────────────────
 
   const filteredNodes = getFilteredNodes()
-  const workspaceName = workspacePath
-    ? workspacePath.split(/[\\/]/).pop() || workspacePath
-    : null
-
   return (
     <div
-      className="relative w-full h-full flex flex-col bg-bg-primary overflow-hidden select-none"
+      className="relative w-full h-full flex flex-col overflow-hidden select-none"
       onDragEnter={handleAssetDragEnter}
       onDragOver={handleAssetDragOver}
       onDragLeave={handleAssetDragLeave}
       onDrop={handleAssetDrop}
     >
-      {/* Header */}
-      <div className="h-9 border-b border-border flex items-center px-3 shrink-0 gap-1">
-        <span className="text-xs font-semibold text-text-secondary flex-1 truncate">
-          {workspaceName || t.assets.explorer}
-        </span>
-
-        {/* Search toggle */}
-        <button
-          onClick={handleToggleSearch}
-          className={`w-6 h-6 rounded flex items-center justify-center transition-colors ${
-            showSearch
-              ? 'text-accent-primary bg-accent-primary/10'
-              : 'text-text-muted hover:text-accent-primary hover:bg-accent-primary/10'
-          }`}
-          title={t.assets.searchFiles}
-        >
-          <Search className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Sort */}
-        <div className="relative">
+      {/* Header — compact action group */}
+      <div className="h-9 shrink-0 border-b border-border flex items-center justify-start px-2">
+        <div className="flex items-center gap-0.5">
+          {/* Search toggle */}
           <button
-            onClick={() => setShowSortMenu(!showSortMenu)}
-            className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-            title={t.assets.sortFiles}
+            onClick={handleToggleSearch}
+            aria-pressed={showSearch}
+            className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
+              showSearch
+                ? 'text-accent-primary bg-accent-primary/10'
+                : 'text-text-muted hover:text-accent-primary hover:bg-accent-primary/10'
+            }`}
+            title={t.assets.searchFiles}
+            aria-label={t.assets.searchFiles}
           >
-            <ArrowUpDown className="w-3.5 h-3.5" />
+            <Search className="w-3.5 h-3.5" />
           </button>
-          {showSortMenu && (
-            <SortMenu
-              currentMode={sortMode}
-              onSelect={handleSortChange}
-              onClose={() => setShowSortMenu(false)}
-            />
+
+          {/* Sort */}
+          <div className="relative">
+            <button
+              ref={sortButtonRef}
+              onClick={() => setShowSortMenu((open) => !open)}
+              aria-expanded={showSortMenu}
+              className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
+              title={t.assets.sortFiles}
+              aria-label={t.assets.sortFiles}
+            >
+              <ArrowUpDown className="w-3.5 h-3.5" />
+            </button>
+            {showSortMenu && (
+              <SortMenu
+                anchor={sortButtonRef.current}
+                currentMode={sortMode}
+                onSelect={handleSortChange}
+                onClose={() => setShowSortMenu(false)}
+              />
+            )}
+          </div>
+
+          {/* Refresh */}
+          {workspacePath && (
+            <button
+              onClick={handleRefresh}
+              className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
+              title={t.assets.refresh}
+              aria-label={t.assets.refresh}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
           )}
         </div>
-
-        {/* Refresh */}
-        {workspacePath && (
-          <button
-            onClick={handleRefresh}
-            className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-            title={t.assets.refresh}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
-        )}
-
-        {/* Collapse all */}
-        {workspacePath && (
-          <button
-            onClick={collapseAll}
-            className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-            title={t.assets.collapseAll}
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        )}
-
-        {/* Open log directory */}
-        <button
-          onClick={handleOpenLogs}
-          className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-          title={t.assets.revealLogs}
-        >
-          <ScrollText className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Open folder */}
-        <button
-          onClick={handleOpenFolder}
-          className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-          title={t.assets.openFolder}
-        >
-          <FolderPlus className="w-3.5 h-3.5" />
-        </button>
       </div>
 
       {/* Search bar */}
@@ -685,7 +644,8 @@ function FileTreeNode({
   const openPivot = usePivotStore((s) => s.open)
   const { alert } = useDialog()
 
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+  const [contextMenu, setContextMenu] = useState<PopupPosition | null>(null)
+  const [fileNameTip, setFileNameTip] = useState<PopupPosition | null>(null)
   const [isRenaming, setIsRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState(node.name)
   const [isLoadingToMap, setIsLoadingToMap] = useState(false)
@@ -819,6 +779,7 @@ function FileTreeNode({
       e.preventDefault()
       e.stopPropagation()
       setSelectedPath(node.path)
+      setFileNameTip(null)
       setContextMenu({ x: e.clientX, y: e.clientY })
     },
     [node.path, setSelectedPath]
@@ -910,7 +871,13 @@ function FileTreeNode({
         onDragOver={handleDirectoryDragOver}
         onDragLeave={handleDirectoryDragLeave}
         onDrop={handleDirectoryDrop}
-        title={node.path}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'touch' || isRenaming || contextMenu) return
+          const row = event.currentTarget.getBoundingClientRect()
+          setFileNameTip({ x: row.right + 8, y: row.top })
+        }}
+        onPointerLeave={() => setFileNameTip(null)}
+        onPointerDown={() => setFileNameTip(null)}
       >
         {/* Expand/collapse arrow (directories only) */}
         {isDirectory ? (
@@ -1005,6 +972,17 @@ function FileTreeNode({
             </div>
           )}
         </div>
+      )}
+
+      {fileNameTip && !isRenaming && !contextMenu && (
+        <ViewportPopup
+          position={fileNameTip}
+          onClose={() => setFileNameTip(null)}
+          className="file-name-glass w-max rounded-lg px-3 py-2 text-xs text-text-primary [overflow-wrap:anywhere]"
+          tooltip
+        >
+          {node.name}
+        </ViewportPopup>
       )}
 
       {/* Context menu */}
@@ -1119,28 +1097,7 @@ function ContextMenu({
 }: ContextMenuProps) {
   const t = useT()
   const removeNode = useAssetStore((s) => s.removeNode)
-  const menuRef = useRef<HTMLDivElement>(null)
   const { confirm, alert } = useDialog()
-
-  // Close on click outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [onClose])
-
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
 
   const handleDelete = useCallback(async () => {
     onClose()
@@ -1167,19 +1124,11 @@ function ContextMenu({
     onClose()
   }, [node.path, onClose])
 
-  // Adjust position to stay within viewport
-  const style: React.CSSProperties = {
-    position: 'fixed',
-    left: position.x,
-    top: position.y,
-    zIndex: 9999,
-  }
-
   return (
-    <div
-      ref={menuRef}
-      className="bg-bg-secondary border border-border rounded-lg shadow-xl py-1 min-w-[180px] animate-fade-in"
-      style={style}
+    <ViewportPopup
+      position={position}
+      onClose={onClose}
+      className="min-w-[180px] rounded-lg border border-border bg-bg-secondary py-1 shadow-xl"
     >
       {/* Add to map (GIS files only) */}
       {isGisFile && !isLayerLoaded && node.type === 'file' && (
@@ -1258,7 +1207,7 @@ function ContextMenu({
         onClick={handleDelete}
         danger
       />
-    </div>
+    </ViewportPopup>
   )
 }
 
@@ -1306,26 +1255,17 @@ function ContextMenuItem({
 // ─── Sort Menu ──────────────────────────────────────────────────
 
 function SortMenu({
+  anchor,
   currentMode,
   onSelect,
   onClose,
 }: {
+  anchor: HTMLButtonElement | null
   currentMode: SortMode
   onSelect: (mode: SortMode) => void
   onClose: () => void
 }) {
   const t = useT()
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [onClose])
 
   const options: { mode: SortMode; label: string }[] = [
     { mode: 'name', label: t.assets.sortName },
@@ -1335,9 +1275,11 @@ function SortMenu({
   ]
 
   return (
-    <div
-      ref={menuRef}
-      className="absolute right-0 top-full mt-1 bg-bg-secondary border border-border rounded-lg shadow-xl py-1 min-w-[140px] z-50 animate-fade-in"
+    <ViewportPopup
+      anchor={anchor}
+      position={{ x: 8, y: 8 }}
+      onClose={onClose}
+      className="min-w-[140px] rounded-lg border border-border bg-bg-secondary py-1 shadow-xl"
     >
       <div className="px-3 py-1 text-2xs text-text-muted font-medium uppercase tracking-wider">
         {t.assets.sortBy}
@@ -1360,7 +1302,7 @@ function SortMenu({
           <span>{label}</span>
         </button>
       ))}
-    </div>
+    </ViewportPopup>
   )
 }
 
@@ -1467,13 +1409,23 @@ async function addFileToMap(
     throw new Error('Electron API not available — are you running in the desktop app?')
   }
 
+  if (isLocalRasterFile(node.path)) {
+    const layer = await loadRasterLayerFromPath(node.path)
+    addLayers([layer])
+    const { bbox } = layer.data
+    mapEngine.fitBounds([bbox.minX, bbox.minY, bbox.maxX, bbox.maxY])
+    return
+  }
+
   // Read file content based on type
   const ext = node.extension.toLowerCase()
   let file: File
 
   // Binary formats: shapefiles and raster (GeoTIFF) must be read as ArrayBuffer
   const BINARY_EXTS = new Set(['.shp', '.dbf', '.shx', '.prj', '.cpg', '.tif', '.tiff'])
-  if (BINARY_EXTS.has(ext) || node.size > LARGE_LAYER_THRESHOLD_BYTES) {
+  if (node.size > LARGE_LAYER_THRESHOLD_BYTES) {
+    file = await readMapFile(node.path, node.name)
+  } else if (BINARY_EXTS.has(ext)) {
     const result = await window.electronAPI.readFileAsBuffer(node.path)
     if (!result.success || !result.buffer) {
       throw new Error(result.error || 'Failed to read file.')
@@ -1532,18 +1484,6 @@ type AlertFn = (options: {
 async function openFileInViewer(node: FileNode, alert?: AlertFn) {
   if (!window.electronAPI?.readFile) {
     console.warn('readFile not available — running outside Electron?')
-    return
-  }
-
-  // Workflow files (*.flow.json) route to the workflow canvas editor
-  if (/\.flow\.json$/i.test(node.name)) {
-    const displayName = node.name.replace(/\.flow\.json$/i, '')
-    useViewStore.getState().openTab({
-      title: displayName,
-      type: 'code',
-      filePath: node.path,
-      language: 'workflow',
-    })
     return
   }
 

@@ -9,6 +9,7 @@ export const LARGE_LAYER_SAMPLE_FEATURES = 5000
 const LARGE_LAYER_SAMPLE_BYTES = 2 * 1024 * 1024
 
 const vectorRegistry = new Map<string, GeoJSONFeatureCollection>()
+const sourceUrls = new Map<string, string>()
 
 export function shouldHandleLayer(sizeBytes: number | undefined | null): boolean {
   return Number.isFinite(sizeBytes) && Number(sizeBytes) > LARGE_LAYER_THRESHOLD_BYTES
@@ -18,6 +19,7 @@ export function registerVectorGeoJSON(
   handleId: string,
   geojson: GeoJSONFeatureCollection,
 ): void {
+  releaseVectorGeoJSON(handleId)
   vectorRegistry.set(handleId, geojson)
 }
 
@@ -27,7 +29,17 @@ export function hasVectorGeoJSON(handleId: string | undefined): boolean {
 
 export function releaseVectorGeoJSON(handleId: string | undefined): void {
   if (!handleId) return
+  const url = sourceUrls.get(handleId)
+  if (url) URL.revokeObjectURL(url)
+  sourceUrls.delete(handleId)
   vectorRegistry.delete(handleId)
+}
+
+// MapLibre can read the original snapshot directly in its GeoJSON worker.
+// Avoid JSON.stringify of the full collection on the UI thread.
+export function resolveMapSource(vector: ParsedVectorData): string | GeoJSONFeatureCollection {
+  const url = vector.dataHandle && sourceUrls.get(vector.dataHandle)
+  return url || resolveVectorGeoJSON(vector)
 }
 
 export function resolveVectorGeoJSON(vector: ParsedVectorData): GeoJSONFeatureCollection {
@@ -40,9 +52,12 @@ export function resolveVectorGeoJSON(vector: ParsedVectorData): GeoJSONFeatureCo
 
 export function makeHandledVectorData(
   vector: ParsedVectorData,
-  options: { handleId: string; sizeBytes: number; sampleFeatures?: number },
+  options: { handleId: string; sizeBytes: number; sampleFeatures?: number; sourceFile?: File },
 ): ParsedVectorData {
   registerVectorGeoJSON(options.handleId, vector.geojson)
+  if (options.sourceFile) {
+    sourceUrls.set(options.handleId, URL.createObjectURL(options.sourceFile))
+  }
   const sample = sampleFeatureCollection(
     vector.geojson,
     options.sampleFeatures ?? LARGE_LAYER_SAMPLE_FEATURES,

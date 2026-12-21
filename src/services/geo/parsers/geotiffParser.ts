@@ -52,6 +52,14 @@ export async function renderGeoTIFFFromBuffer(
   const width = image.getWidth()
   const height = image.getHeight()
   const bandCount = image.getSamplesPerPixel()
+  // geotiff.js allocates the source window before resampling the preview.
+  const bytesPerPixel = Array.from({ length: bandCount }, (_, band) =>
+    Math.max(1, Math.ceil(image.getBitsPerSample(band) / 8)),
+  ).reduce((sum, bytes) => sum + bytes, 0)
+  const estimatedBytes = width * height * bytesPerPixel
+  if (estimatedBytes > 128 * 1024 * 1024) {
+    throw new Error(`"${fileName}" requires tiled rendering because its decoded raster exceeds 128 MiB.`)
+  }
   const rasterStyle = normalizeRasterStyle(options.rasterStyle, bandCount)
 
   // ── 读地理信息 ─────────────────────────────────────────
@@ -79,8 +87,7 @@ export async function renderGeoTIFFFromBuffer(
   }
 
   // ── 读像素 ─────────────────────────────────────────────
-  // When downsampling, read at reduced resolution directly from geotiff.js
-  // to avoid allocating the full-res array (saves GBs of RAM for large DEMs).
+  // Reduce the size of the preview after decoding the source window.
   const readOpts = needsDownsample
     ? { interleave: false as const, width: renderWidth, height: renderHeight }
     : { interleave: false as const }
@@ -114,7 +121,7 @@ export async function renderGeoTIFFFromBuffer(
       rasterStyle.min ?? stats.min,
       rasterStyle.max ?? stats.max,
       noDataValue,
-      rasterStyle,
+      { ...rasterStyle, opacity: 1 },
     )
   }
 
@@ -491,7 +498,7 @@ function normalizeRasterStyle(style: RasterStyleSettings | undefined, bandCount:
   return next
 }
 
-function buildColorRamp(
+export function buildColorRamp(
   style: RasterStyleSettings,
   stretchMin = 0,
   stretchMax = 1,

@@ -97,7 +97,7 @@ def build_subprocess_executor(
     -------
     SubprocessPythonExecutor
     A *fresh* executor — not started yet. The agent loop will spawn
-    the child on its first ``send_tools`` call. The caller owns the
+    the child on its first execution. The caller owns the
     lifecycle and MUST call ``executor.cleanup()`` once the run is
     over, win or lose, to avoid leaking the subprocess handle.
     """

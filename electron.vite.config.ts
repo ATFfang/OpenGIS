@@ -2,9 +2,18 @@ import { resolve } from 'path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
+// @earendil-works/* are ESM-only (package.json exports has only "import") and
+// cannot be require()d from the CJS Electron main bundle. Bundle them into the
+// main chunk instead of externalizing.
+const PI_ESM_DEPS = [
+  '@earendil-works/pi-coding-agent',
+  '@earendil-works/pi-agent-core',
+  '@earendil-works/pi-ai',
+]
+
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin({ exclude: PI_ESM_DEPS })],
     build: {
       outDir: 'out/electron',
       rollupOptions: {

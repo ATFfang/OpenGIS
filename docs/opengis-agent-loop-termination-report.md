@@ -1,3 +1,5 @@
+> 历史设计记录。当前 Pi 工具选择与执行路径见 [Agent 工具分层](agent-tool-layering.md)。
+
 # OpenGIS Agent Loop 及其终止条件技术报告
 
 生成日期：2026-07-12  

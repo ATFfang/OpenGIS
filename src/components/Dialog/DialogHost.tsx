@@ -1,3 +1,4 @@
+import { CloseButton } from '@/components/CloseButton'
 /**
  * DialogHost — renders the currently-active dialog.
  *
@@ -13,7 +14,7 @@
  * Layers panel, so nothing here needs bespoke styling.
  */
 import { forwardRef, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Info, X, AlertCircle } from 'lucide-react'
+import { AlertTriangle, Info, AlertCircle } from 'lucide-react'
 import {
   __subscribe,
   __resolveAlert,
@@ -308,14 +309,9 @@ function Header({
       <span className="text-xs font-semibold text-text-primary flex-1 truncate">
         {title}
       </span>
-      <button
+      <CloseButton
         onClick={onClose}
-        className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
-        title="Close"
-        tabIndex={-1}
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
+      />
     </div>
   )
 }

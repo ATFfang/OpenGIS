@@ -1,3 +1,4 @@
+import { isDeckRenderer } from '@/services/geo/styleNormalization'
 import { useEffect, useRef, useCallback } from 'react'
 import { Map as MapIcon, EyeOff, Hand, MousePointer, BoxSelect, Maximize2, Minimize2 } from 'lucide-react'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -51,7 +52,6 @@ export function MapView({
    * 不可变，必须 remove+re-add，走 update 路径会死在 "can't change type"。
    */
   const prevRenderTypeRef = useRef<Map<string, string>>(new Map())
-  const pendingStyleLoadRef = useRef(false)
 
   const layers = useMapStore((s) => s.layers)
   const basemap = useMapStore((s) => s.basemap)
@@ -135,45 +135,27 @@ export function MapView({
       },
     })
 
-    // After initial style loads, sync any existing layers.
-    // CRITICAL: we must keep `prevLayerIdsRef` in lock-step with what's
-    // actually on the map. If this callback silently adds layers without
-    // updating the ref, the later layer-sync effect's diff will never see
-    // them in `prevIds` and therefore never fire `removeMapLayer` when
-    // they get removed from the store. This prevents "删除图层但地图
-    // 还在".)
-    map.on('load', () => {
-      const currentLayers = useMapStore.getState().layers.filter((l) => !l.extension)
-      for (const layer of currentLayers) {
-        mapEngine.syncLayer(layer)
-        prevRenderTypeRef.current.set(layer.id, layer.style.renderType)
-        prevLayerDataRef.current.set(layer.id, layer.data)
-      }
-      prevLayerIdsRef.current = currentLayers.map((l) => l.id)
-      
-      // 新增：应用 showMapLabels 设置（从持久化存储读取）
-      // 这确保地图初始化时就能正确应用用户的 label 显示偏好
-      const { appearance } = useSettingsStore.getState()
-      applyShowMapLabels(appearance.showMapLabels)
-
-      // 注意：identify / box-select controller 的挂载不再依赖此回调，
-      // MapEngine 自身在 init() 里订阅 map.once('load') 翻 ready 标志，
-      // useIdentify / useBoxSelect 通过 mapEngine.onReady 自行同步
-    })
-
-    // Register style-reload callback so user layers survive basemap switches.
-    mapEngine.setOnStyleReload(() => {
-      const currentLayers = useMapStore.getState().layers.filter((l) => !l.extension)
+    const syncAllLayers = () => {
+      const currentLayers = useMapStore.getState().layers.filter((layer) => !layer.extension)
       prevRenderTypeRef.current.clear()
+      prevLayerDataRef.current.clear()
       for (const layer of currentLayers) {
         mapEngine.syncLayer(layer)
         mapEngine.setLayerVisibility(layer.id, layer.visible)
         prevRenderTypeRef.current.set(layer.id, layer.style.renderType)
         prevLayerDataRef.current.set(layer.id, layer.data)
       }
-      prevLayerIdsRef.current = currentLayers.map((l) => l.id)
-      mapEngine.applyLayerOrder(currentLayers.map((l) => l.id))
+      const order = currentLayers.map((layer) => layer.id)
+      mapEngine.applyLayerOrder(order)
+      mapEngine.syncDeckLayers(currentLayers)
+      prevLayerIdsRef.current = order
+    }
+
+    map.on('load', () => {
+      syncAllLayers()
+      applyShowMapLabels(useSettingsStore.getState().appearance.showMapLabels)
     })
+    mapEngine.setOnStyleReload(syncAllLayers)
 
     isInitialized.current = true
 
@@ -305,22 +287,18 @@ export function MapView({
     if (!map) return
 
     if (!map.isStyleLoaded()) {
-      // Style not loaded yet — defer sync until style is ready.
-      // Always register a fresh callback so that layers added during
-      // style loading are picked up (fixes race condition where
-      // add_layer notification arrives before style.load).
+      // A source can still be loading after style.load has already fired.
+      const cleanup = () => {
+        map.off('style.load', handler)
+        map.off('idle', handler)
+      }
       const handler = () => {
-        pendingStyleLoadRef.current = false
-        const latestLayers = useMapStore.getState().layers
-        syncLayersToMap(latestLayers)
+        cleanup()
+        syncLayersToMap(useMapStore.getState().layers)
       }
-      // Remove any previous listener to avoid duplicates, then re-add.
-      map.off('style.load', handler)
-      if (!pendingStyleLoadRef.current) {
-        pendingStyleLoadRef.current = true
-        map.once('style.load', handler)
-      }
-      return
+      map.on('style.load', handler)
+      map.on('idle', handler)
+      return cleanup
     }
 
     syncLayersToMap(layers)
@@ -340,6 +318,7 @@ export function MapView({
         }
       }
 
+      let structureChanged = false
       // Add or update layers
       for (const layer of currentLayers) {
         const prevRenderType = prevRenderTypeRef.current.get(layer.id)
@@ -352,13 +331,15 @@ export function MapView({
           // renderType switched (e.g. fill → graduated, circle → cluster).
           // MapLibre layer types are immutable, so we MUST remove + re-add;
           // renderer.update() is for paint-only hot patches.
-          mapEngine.removeRenderLayersOnly(layer.id)
+          structureChanged = true
+          if (isDeckRenderer(layer.style.renderType)) mapEngine.removeMapLayer(layer.id)
+          else mapEngine.removeRenderLayersOnly(layer.id)
           mapEngine.syncLayer(layer)
           mapEngine.setLayerVisibility(layer.id, layer.visible)
           prevRenderTypeRef.current.set(layer.id, layer.style.renderType)
           prevLayerDataRef.current.set(layer.id, layer.data)
         } else {
-          // Existing layer, same renderType. Worker-driven dynamic updates
+          // Existing layer, same renderType. Dynamic updates
           // replace layer.data while keeping renderType stable; the GeoJSON
           // source still needs setData/updateData before paint hot patches.
           if (prevLayerDataRef.current.get(layer.id) !== layer.data) {
@@ -376,13 +357,22 @@ export function MapView({
       const orderChanged =
         newOrder.length !== prevOrder.length ||
         newOrder.some((id, i) => id !== prevOrder[i])
-      if (orderChanged) {
+      if (orderChanged || structureChanged) {
         mapEngine.applyLayerOrder(newOrder)
       }
 
+      mapEngine.syncDeckLayers(currentLayers)
       prevLayerIdsRef.current = newOrder
     }
   }, [layers])
+
+  useEffect(() => {
+    mapEngine.setDeckSelection(boxSelectedFeatures.flatMap(feature => {
+      if (!feature.renderLayerId?.startsWith('deck/') || !feature.coordinates) return []
+      const layerId = mapEngine.getDefIdFromRenderLayerId(feature.renderLayerId)
+      return layerId ? [{ layerId, position: feature.coordinates }] : []
+    }))
+  }, [boxSelectedFeatures])
 
   // ─── Sync showMapLabels setting to map ─────────────────────────
   // 新增：订阅 settingsStore.showMapLabels 的变化，确保在设置加载后（可能在地图初始化之后）也能正确应用
@@ -450,12 +440,12 @@ export function MapView({
       onDrop={handleDrop}
       onDragOver={handleDragOver}
     >
-      <div ref={mapContainer} className="w-full h-full" />
+      <div ref={mapContainer} className="workspace-map-canvas w-full h-full" />
 
       {/* Map overlay controls */}
       {showControls && (
-      <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-        <div className="glass rounded-lg px-3 py-1.5 text-xs text-text-secondary">
+      <div className="absolute top-3 left-[calc(var(--map-overlay-left,0px)_+_0.75rem)] z-10 flex items-center gap-2">
+        <div className="map-control-glass rounded-lg px-3 py-1.5 text-xs text-text-secondary">
           <span className="text-accent-geo font-display font-semibold">OpenGIS</span>
           <span className="mx-2 text-border">|</span>
           <span>{layers.length} layer{layers.length !== 1 ? 's' : ''}</span>
@@ -464,7 +454,7 @@ export function MapView({
         {/* Basemap toggle */}
         <button
           onClick={() => setBasemapVisible(!basemapVisible)}
-          className={`glass rounded-lg w-8 h-8 flex items-center justify-center transition-colors ${
+          className={`map-control-glass rounded-lg w-8 h-8 flex items-center justify-center transition-colors ${
             basemapVisible
               ? 'text-text-secondary hover:text-accent-primary'
               : 'text-text-muted/40 hover:text-text-secondary'
@@ -477,11 +467,8 @@ export function MapView({
         {/* Identify mode toggle */}
         <button
           onClick={() => setIdentifyActive(!identifyActive)}
-          className={`glass rounded-lg w-8 h-8 flex items-center justify-center transition-colors ${
-            identifyActive
-              ? 'text-accent-primary bg-accent-primary/15 ring-1 ring-accent-primary/40'
-              : 'text-text-secondary hover:text-accent-primary'
-          }`}
+          className="map-control-glass rounded-lg w-8 h-8 flex items-center justify-center text-text-secondary hover:text-accent-primary transition-colors"
+          aria-pressed={identifyActive}
           title={identifyActive ? t.map.switchToPan : t.map.switchToIdentify}
         >
           {identifyActive ? <MousePointer className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
@@ -490,11 +477,8 @@ export function MapView({
         {/* Box select mode toggle */}
         <button
           onClick={() => setBoxSelectActive(!boxSelectActive)}
-          className={`glass rounded-lg w-8 h-8 flex items-center justify-center transition-colors ${
-            boxSelectActive
-              ? 'text-accent-primary bg-accent-primary/15 ring-1 ring-accent-primary/40'
-              : 'text-text-secondary hover:text-accent-primary'
-          }`}
+          className="map-control-glass rounded-lg w-8 h-8 flex items-center justify-center text-text-secondary hover:text-accent-primary transition-colors"
+          aria-pressed={boxSelectActive}
           title={boxSelectActive ? t.map.switchToPan : t.map.switchToBoxSelect}
         >
           <BoxSelect className="w-3.5 h-3.5" />
@@ -507,7 +491,7 @@ export function MapView({
         {onToggleFullscreen && (
           <button
             onClick={onToggleFullscreen}
-            className="glass rounded-lg w-8 h-8 flex items-center justify-center text-text-secondary hover:text-accent-primary transition-colors"
+            className="map-control-glass rounded-lg w-8 h-8 flex items-center justify-center text-text-secondary hover:text-accent-primary transition-colors"
             title={isFullscreen ? t.map.exitFullscreen : t.map.fullscreen}
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -516,19 +500,18 @@ export function MapView({
       </div>
       )}
 
-      {/* Feature Attribute Panel (single-click identify) */}
-      <FeatureAttributePanel
-        features={identifiedFeatures}
-        visible={identifyPanelVisible}
-        onClose={clearIdentifiedFeatures}
-      />
-
-      {/* Box Select Result Panel (box-select mode) */}
-      <BoxSelectResultPanel
-        features={boxSelectedFeatures}
-        visible={boxSelectPanelVisible}
-        onClose={clearBoxSelectedFeatures}
-      />
+      <div className="map-selection-results pointer-events-none absolute bottom-3 top-14 z-20 flex flex-col items-end justify-end gap-2">
+        <FeatureAttributePanel
+          features={identifiedFeatures}
+          visible={identifyPanelVisible}
+          onClose={clearIdentifiedFeatures}
+        />
+        <BoxSelectResultPanel
+          features={boxSelectedFeatures}
+          visible={boxSelectPanelVisible}
+          onClose={clearBoxSelectedFeatures}
+        />
+      </div>
 
       {/* Pinned Image Panels (from "Pin to map" in chat) */}
       {pinnedImages.map((img) => (

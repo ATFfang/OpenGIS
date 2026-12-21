@@ -70,11 +70,8 @@ export interface DataSourceMeta {
    * ambiguous across directories).
    */
   filePath?: string
-  /** Runtime-only dynamic layer metadata, usually driven by a resident worker. */
+  /** Runtime-only dynamic layer metadata, used by feature highlights. */
   dynamic?: {
-    workerId?: string
-    workerName?: string
-    workerStartedAt?: number
     sequence?: number
     updatedAt?: number
     schemaChanged?: boolean
@@ -179,6 +176,8 @@ export type LayerRenderType =
   | 'fill'
   | 'line'
   | 'circle'
+  | 'deck-scatter'
+  | 'deck-aggregation'
   | 'symbol'
   | 'raster'
   /**
@@ -347,8 +346,21 @@ export interface RasterStyleSettings {
   mode?: 'auto' | 'singleband' | 'rgb'
 }
 
+export interface DeckAggregationStyle {
+  mode: 'heatmap' | 'heatmap-3d' | 'hexagon' | 'grid'
+  operation: 'count' | 'sum' | 'mean'
+  field?: string
+  radiusPx: number
+  sizeM: number
+  elevationScale: number
+  palette: string[]
+}
+
 export interface LayerStyle {
   renderType: LayerRenderType
+  /** Style to restore after leaving a deck.gl visualization. */
+  deckAggregation?: DeckAggregationStyle
+  deckPreviousStyle?: Omit<LayerStyle, 'deckPreviousStyle'>
   color: string
   opacity: number
   strokeColor: string

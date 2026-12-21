@@ -185,7 +185,10 @@ def run_operation(
     timeout_seconds: int | float = 600,
 ) -> dict[str, Any]:
     parsed_params = _json_obj(params, name="params")
-    record = _store(ctx).run(operation_id, parsed_params, timeout_seconds=int(timeout_seconds or 600))
+    record = _store(ctx).run(
+        operation_id, parsed_params, timeout_seconds=int(timeout_seconds or 600),
+        cancel_event=(ctx.meta or {}).get("operation_cancel_event"),
+    )
     return {"success": True, **record}
 
 

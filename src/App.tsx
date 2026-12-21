@@ -4,24 +4,35 @@ import { DialogHost } from '@/components/Dialog'
 import { ApprovalGate } from '@/features/approval/ApprovalGate'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useAssetStore } from '@/stores/assetStore'
+import { flushMapStateToDisk, restoreMapRasterSources } from '@/stores/mapStore'
 import { pythonClient } from '@/services/pythonClient'
 import {
   globalDispatcher,
   globalRegistry,
   registerAllHandlers,
 } from '@/services/rpc'
+import { installPiHostBridge } from '@/services/piHostClient'
 
 function App() {
   const loadFromElectron = useSettingsStore((s) => s.loadFromElectron)
   const theme = useSettingsStore((s) => s.appearance.theme)
-  const debugMode = useSettingsStore((s) => s.agent.debugMode)
   const setWorkspacePath = useAssetStore((s) => s.setWorkspacePath)
-  const workspacePath = useAssetStore((s) => s.workspacePath)
 
   // Wire up the v3.0 JSON-RPC 2.0 three-channel bridge once, at app start.
   useEffect(() => {
     registerAllHandlers(globalRegistry, { override: true })
     pythonClient.setDispatcher(globalDispatcher)
+    // Main-owned TS agent host request bridge (approval UI + map channel endpoint).
+    const uninstallPiHostBridge = installPiHostBridge()
+    // Notifications forwarded from the TS host that target renderer RPC
+    // handlers (e.g. rpc.ui.fs.refresh_assets from Python tool callbacks).
+    const unsubPiNotifications = (typeof window !== 'undefined' && window.electronAPI?.onPiNotification)
+      ? window.electronAPI.onPiNotification((method, params) => {
+          if (method.startsWith('rpc.')) {
+            void globalDispatcher.handleNotification({ jsonrpc: '2.0', method, params } as any)
+          }
+        })
+      : null
 
     // Listen for project selection from loading window via main process
     // Must register BEFORE signalRendererReady to avoid missing messages
@@ -31,11 +42,16 @@ function App() {
       }
     })
 
+    const unsubscribeMapSave = window.electronAPI?.onSaveMapState?.(flushMapStateToDisk)
+
     // Signal the main process that React has painted.
     try { window.electronAPI?.signalRendererReady?.() } catch {}
 
     return () => {
       pythonClient.setDispatcher(null)
+      uninstallPiHostBridge?.()
+      unsubPiNotifications?.()
+      unsubscribeMapSave?.()
       if (unsub) unsub()
     }
   }, [])
@@ -81,6 +97,7 @@ function App() {
       //    became 'ready' before this effect ran (we'd have missed the event).
       const s = await api.getPythonStatus()
       if (s?.status === 'ready') {
+        void restoreMapRasterSources()
         // If still no token, try again
         if (!wsToken) await fetchToken()
         tryConnect(s.port)
@@ -89,6 +106,7 @@ function App() {
       // 2. Subscribe to future status changes.
       unsubscribe = api.onPythonStatusChanged((status) => {
         if (status.status === 'ready') {
+          void restoreMapRasterSources(true)
           currentPort = status.port ?? null
           // Use token from status, or fetch if not available
           if (!wsToken) {
@@ -152,22 +170,6 @@ function App() {
       return () => mediaQuery.removeEventListener('change', applyTheme)
     }
   }, [theme])
-
-  // Sync debug mode to backend on startup and when setting changes
-  useEffect(() => {
-    pythonClient.send('rpc.debug.set_log_level', {
-      level: debugMode ? 'DEBUG' : 'INFO',
-    }).catch(() => {/* backend may not be ready yet */})
-  }, [debugMode])
-
-  // Install built-in workflow templates when workspace is opened
-  useEffect(() => {
-    if (workspacePath) {
-      pythonClient.send('rpc.workspace.install_templates', {
-        workspace_path: workspacePath,
-      }).catch(() => {/* backend may not be ready yet */})
-    }
-  }, [workspacePath])
 
   return (
     <>

@@ -26,7 +26,6 @@ SUMMARY_KEYS = (
     "layer_id",
     "name",
     "operation_id",
-    "worker_id",
     "count",
     "feature_count",
     "row_count",

@@ -105,3 +105,33 @@ export function normalizeLayerDefinitionColors(
     style,
   }
 }
+
+export function restoreDeckStyle(style: LayerStyle): Partial<LayerStyle> | undefined {
+  if (!isDeckRenderer(style.renderType) || !style.deckPreviousStyle) return undefined
+  return {
+    deckAggregation: undefined,
+    radius: undefined,
+    categorized: undefined,
+    graduated: undefined,
+    legend: undefined,
+    sizeVariable: undefined,
+    opacityVariable: undefined,
+    sortVariable: undefined,
+    ...style.deckPreviousStyle,
+    opacity: style.opacity,
+    deckPreviousStyle: undefined,
+  }
+}
+
+
+export function thematicMode(style: LayerStyle): 'graduated' | 'categorized' | undefined {
+  if (style.renderType === 'graduated' || style.renderType === 'categorized') return style.renderType
+  if (style.renderType !== 'deck-scatter') return undefined
+  if (style.graduated) return 'graduated'
+  if (style.categorized) return 'categorized'
+}
+
+
+export function isDeckRenderer(renderType: LayerStyle['renderType']): boolean {
+  return renderType === 'deck-scatter' || renderType === 'deck-aggregation'
+}

@@ -10,8 +10,6 @@ import {
 type JsonRpcCallback = (result: any, error?: any) => void
 type NotificationHandler = (method: string, params: any) => void
 
-const DYNAMIC_LAYER_UPDATE_METHOD = 'rpc.ui.map.dynamic_layer_update'
-const DYNAMIC_LAYER_FRAME_MS = 100
 
 /**
  * Minimal surface of the Dispatcher that the client needs. Avoids a hard
@@ -24,7 +22,7 @@ export interface DispatcherLike {
    * any handler error is swallowed by the dispatcher's `onError` hook.
    *
    * Route Python-pushed notifications through both the handler registry and
-   * external listeners. This keeps map/worker/chat side effects centralized
+   * external listeners. This keeps map/chat side effects centralized
    * while preserving subscription hooks for UI code.
    */
   handleNotification(notif: JsonRpcNotification): Promise<void>
@@ -47,8 +45,6 @@ export class PythonClient {
   private reconnectAttempts = 0
   private maxReconnectAttempts = 10
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  private dynamicLayerNotifications: Map<string, JsonRpcNotification[]> = new Map()
-  private dynamicLayerFlushTimer: ReturnType<typeof setTimeout> | null = null
   private _isConnected = false
 
   get isConnected(): boolean {
@@ -115,7 +111,6 @@ export class PythonClient {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
     }
-    this.clearDynamicLayerQueue()
     this.reconnectAttempts = this.maxReconnectAttempts // Prevent reconnect
     
     this.rejectPendingRequests(new Error('WebSocket disconnected'))
@@ -334,7 +329,7 @@ export class PythonClient {
     //      (and friends) finally reach the handlers in
     //      `src/services/rpc/handlers/`.
     //   2. Always also fan out to `notificationHandlers`. Store-level
-    //      features such as chat MessageParts, script output, worker logs,
+    //      features such as chat MessageParts, script output,
     //      pivots, and extensions subscribe through `onNotification(...)`.
     //
     // Running both is safe: canonical-channel methods are registered
@@ -342,55 +337,12 @@ export class PythonClient {
     // (e.g. the `map.addLayer` fallback during dev) have no dispatcher
     // handler and go straight to the notification fan-out.
     if (data.method) {
-      if (data.method === DYNAMIC_LAYER_UPDATE_METHOD && data.id === undefined) {
-        this.enqueueDynamicLayerNotification({
-          jsonrpc: '2.0',
-          method: data.method,
-          params: data.params ?? {},
-        })
-        return
-      }
       this.routeNotification({
         jsonrpc: '2.0',
         method: data.method,
         params: data.params ?? {},
       })
     }
-  }
-
-  private enqueueDynamicLayerNotification(notif: JsonRpcNotification): void {
-    const params = (notif.params ?? {}) as Record<string, any>
-    const layerId = typeof params.layer_id === 'string' && params.layer_id
-      ? params.layer_id
-      : `__unknown__:${this.dynamicLayerNotifications.size}`
-    const existing = this.dynamicLayerNotifications.get(layerId) ?? []
-    const mode = typeof params.mode === 'string' ? params.mode : undefined
-    const hasFullPayload = mode === 'full' || (params.geojson != null && params.diff == null)
-    // A full frame supersedes prior queued frames for the same layer. Diff
-    // frames are incremental and must keep order; dropping them can turn a
-    // valid full+diff burst into an empty/no-op layer on the frontend.
-    this.dynamicLayerNotifications.set(layerId, hasFullPayload ? [notif] : [...existing, notif])
-    if (this.dynamicLayerFlushTimer !== null) return
-    this.dynamicLayerFlushTimer = setTimeout(() => {
-      this.dynamicLayerFlushTimer = null
-      this.flushDynamicLayerNotifications()
-    }, DYNAMIC_LAYER_FRAME_MS)
-  }
-
-  private flushDynamicLayerNotifications(): void {
-    const pending = [...this.dynamicLayerNotifications.values()].flat()
-    this.dynamicLayerNotifications.clear()
-    for (const notif of pending) {
-      this.routeNotification(notif)
-    }
-  }
-
-  private clearDynamicLayerQueue(): void {
-    if (this.dynamicLayerFlushTimer !== null) {
-      clearTimeout(this.dynamicLayerFlushTimer)
-      this.dynamicLayerFlushTimer = null
-    }
-    this.dynamicLayerNotifications.clear()
   }
 
   private routeNotification(notif: JsonRpcNotification): void {

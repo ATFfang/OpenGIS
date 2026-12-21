@@ -5,15 +5,19 @@ import { MessagePartRow } from './MessagePartRow'
 
 interface ChatRowProps {
   message: ChatMessage
+  rowKey: string
   isExpanded: boolean
-  onToggleExpand: (ts: number) => void
+  onToggleExpand: (key: string) => void
 }
 
-const ChatRow = memo(({ message, isExpanded, onToggleExpand }: ChatRowProps) => {
+const ChatRow = memo(({ message, rowKey, isExpanded, onToggleExpand }: ChatRowProps) => {
+  if (message.say === 'text' && message.parts?.length &&
+      message.parts.every((part) => part.type === 'text' && !part.text?.trim())) return null
   return (
     <div className="relative">
       <ChatRowContent
         message={message}
+        rowKey={rowKey}
         isExpanded={isExpanded}
         onToggleExpand={onToggleExpand}
       />
@@ -24,9 +28,9 @@ const ChatRow = memo(({ message, isExpanded, onToggleExpand }: ChatRowProps) => 
 ChatRow.displayName = 'ChatRow'
 export default ChatRow
 
-const ChatRowContent = memo(({ message, isExpanded, onToggleExpand }: ChatRowProps) => {
+const ChatRowContent = memo(({ message, rowKey, isExpanded, onToggleExpand }: ChatRowProps) => {
   const parts = messagePartsForRender(message)
-  const handleToggle = () => onToggleExpand(message.ts)
+  const handleToggle = () => onToggleExpand(rowKey)
 
   if (parts.length === 0) return <div className="h-px" aria-hidden />
   return (

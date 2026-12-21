@@ -1,0 +1,456 @@
+{
+  "schemaVersion": 1,
+  "group": "long-context",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "long-context-01",
+      "group": "long-context",
+      "title": "Twenty prior turns are restored and sent as history",
+      "turns": [
+        "现在请说明继续保持的 CRS 约束"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "text": "继续使用 EPSG:4326。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "ctx",
+          "kind": "contextValue",
+          "path": "messageCount",
+          "op": "eq",
+          "value": 42
+        },
+        {
+          "id": "history",
+          "kind": "requestMessage",
+          "index": 0,
+          "contains": "历史轮次 0"
+        },
+        {
+          "id": "latest",
+          "kind": "requestMessage",
+          "index": 0,
+          "contains": "历史轮次 19"
+        },
+        {
+          "id": "req",
+          "kind": "requestCount",
+          "value": 1
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "initialContext": {
+        "turns": 20,
+        "userText": "历史轮次 {{i}}：请记住项目约束 CRS=EPSG:4326 与图层 poi。",
+        "assistantText": "已记录。"
+      },
+      "tags": [
+        "20-turns"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "long-context-02",
+      "group": "long-context",
+      "title": "A burst of eight tool calls keeps every tool pair",
+      "turns": [
+        "一次连续调用 8 次 list_layers 来测试工具突发"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "b0",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b1",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b2",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b3",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b4",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b5",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b6",
+              "name": "list_layers",
+              "arguments": {}
+            },
+            {
+              "id": "b7",
+              "name": "list_layers",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "8 次查询完成。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "called",
+          "kind": "toolCalled",
+          "name": "list_layers",
+          "min": 8,
+          "max": 8
+        },
+        {
+          "id": "ctx",
+          "kind": "contextValue",
+          "path": "messageCount",
+          "op": "eq",
+          "value": 11
+        },
+        {
+          "id": "req",
+          "kind": "requestCount",
+          "value": 2
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "add_layer",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "tags": [
+        "tool-burst"
+      ],
+      "keyPath": true
+    },
+    {
+      "schemaVersion": 1,
+      "id": "long-context-03",
+      "group": "long-context",
+      "title": "Two compactions run across two turns and keep the summary",
+      "turns": [
+        "列出图层并继续处理",
+        "继续：{{repeat:300000:9}} 请确认上下文摘要"
+      ],
+      "script": [
+        {
+          "kind": "summary",
+          "text": "第一版 GIS 摘要：CRS=EPSG:4326，目标=保持约束。"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "list_layers",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已列出图层。"
+        },
+        {
+          "kind": "summary",
+          "text": "第二版 GIS 摘要：CRS=EPSG:4326，已确认并保留用户约束。"
+        },
+        {
+          "kind": "business",
+          "text": "已确认第二版摘要。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "twoSummaries",
+          "kind": "requestKindCount",
+          "requestKind": "summary",
+          "value": 2
+        },
+        {
+          "id": "summaryInCtx",
+          "kind": "contextValue",
+          "path": "summary",
+          "op": "contains",
+          "value": "第二版 GIS 摘要"
+        },
+        {
+          "id": "cutoff",
+          "kind": "contextValue",
+          "path": "summaryCutoff",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "id": "summaryRequest",
+          "kind": "requestMessage",
+          "index": 3,
+          "contains": "第一版 GIS 摘要"
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "add_layer",
+        "remove_layer"
+      ],
+      "timeoutMs": 120000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "initialContext": {
+        "turns": 20,
+        "userText": "old GIS input {{i}} {{repeat:19000:7}}",
+        "assistantText": "noted"
+      },
+      "tags": [
+        "compaction-2"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "long-context-04",
+      "group": "long-context",
+      "title": "auto_condense=false keeps raw history and creates no summary",
+      "turns": [
+        "不压缩，直接确认上下文仍在"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "text": "上下文保持原样。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "noSummaries",
+          "kind": "requestKindCount",
+          "requestKind": "summary",
+          "value": 0
+        },
+        {
+          "id": "summaryEmpty",
+          "kind": "contextValue",
+          "path": "summary",
+          "value": ""
+        },
+        {
+          "id": "rawOld",
+          "kind": "requestMessage",
+          "index": 0,
+          "contains": "old GIS input 0"
+        },
+        {
+          "id": "rawNew",
+          "kind": "requestMessage",
+          "index": 0,
+          "contains": "old GIS input 19"
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "add_layer"
+      ],
+      "timeoutMs": 120000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "initialContext": {
+        "turns": 20,
+        "userText": "old GIS input {{i}} {{repeat:19000:7}}",
+        "assistantText": "noted"
+      },
+      "agentOptions": {
+        "auto_condense": false
+      },
+      "tags": [
+        "compaction-off"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "long-context-05",
+      "group": "long-context",
+      "title": "A restarted agent restores context from disk without duplication",
+      "turns": [
+        "把 fixtures/points-3.geojson 加载为 poi 图层",
+        "把 poi 图层隐藏"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/points-3.geojson",
+                "layer_id": "poi",
+                "name": "POI"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已加载 poi 图层。"
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "poi",
+                "visible": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已隐藏 poi 图层。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "restored",
+          "kind": "requestMessage",
+          "index": 2,
+          "contains": "加载为 poi 图层"
+        },
+        {
+          "id": "restoredTool",
+          "kind": "requestMessage",
+          "index": 2,
+          "contains": "feature_count"
+        },
+        {
+          "id": "count",
+          "kind": "contextValue",
+          "path": "messageCount",
+          "op": "eq",
+          "value": 8
+        },
+        {
+          "id": "hidden",
+          "kind": "store",
+          "path": "layer:poi.visible",
+          "value": false
+        },
+        {
+          "id": "sequence",
+          "kind": "toolSequence",
+          "names": [
+            "add_layer",
+            "update_layer_style"
+          ]
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 90000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "restartAfterTurn": [
+        0
+      ],
+      "tags": [
+        "disk-restore"
+      ]
+    }
+  ]
+}

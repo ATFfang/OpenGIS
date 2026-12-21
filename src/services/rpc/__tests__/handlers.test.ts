@@ -20,11 +20,15 @@ describe('Handler registration', () => {
   it('registers expected method count', () => {
     const reg = new HandlerRegistry();
     const names = registerAllHandlers(reg);
-    expect(names.length).toBe(53);
+    expect(names.length).toBe(48);
+    expect(names).toContain('rpc.ui.map.capture_for_layout');
+    expect(names).toContain('rpc.ui.map.cancel_layout_capture');
+    expect(names).toContain('rpc.agent.open_map_channel');
+    expect(names).toContain('rpc.ui.map.update_layer_style');
     // 抽样检查关键 method 在册
     expect(names).toContain('rpc.ui.map.add_layer');
     expect(names).toContain('rpc.ui.map.get_state');
-    expect(names).toContain('rpc.ui.map.dynamic_layer_update');
+    expect(names).not.toContain('rpc.ui.map.dynamic_layer_update');
     expect(names).toContain('rpc.ui.map.add_image_overlay');
     expect(names).toContain('rpc.ui.map.query_features');
     expect(names).toContain('rpc.ui.map.set_basemap_visibility');
@@ -40,12 +44,7 @@ describe('Handler registration', () => {
     expect(names).toContain('rpc.ui.ask.approve_code');
     expect(names).toContain('rpc.ui.fs.list_assets');
     expect(names).toContain('rpc.ui.fs.refresh_assets');
-    expect(names).toContain('rpc.ui.layout.get_state');
-    expect(names).toContain('rpc.ui.layout.add_element');
-    expect(names).toContain('rpc.ui.layout.update_frame');
-    expect(names).toContain('rpc.ui.layout.update_style');
-    expect(names).toContain('rpc.ui.layout.update_map_view');
-    expect(names).toContain('rpc.ui.layout.export');
+    expect(names.some((name) => name.startsWith('rpc.ui.layout.'))).toBe(false);
     expect(names).toContain('rpc.agent.hello');
   });
 
@@ -272,7 +271,6 @@ describe('rpc.ui.chat.plan_update', () => {
       activeConversationId: null,
       isStreaming: false,
       isCancelling: false,
-      workflowPlanActive: false,
       _persistenceReady: false,
     });
     useChatStore.getState().createConversation();
@@ -282,9 +280,8 @@ describe('rpc.ui.chat.plan_update', () => {
     const d = new Dispatcher({ registry: reg });
 
     const resp = await d.handleRequest(req('rpc.ui.chat.plan_update', {
-      plan_id: 'workflow-test',
-      title: 'Workflow Test',
-      workflow: true,
+      plan_id: 'plan-test',
+      title: 'Plan Test',
       run_id: 'run-1',
       steps: [{ id: 'step1', title: 'Load data', status: 'in_progress' }],
     }));
@@ -294,14 +291,12 @@ describe('rpc.ui.chat.plan_update', () => {
     expect(conv?.messages).toHaveLength(1);
     const msg = conv!.messages[0];
     expect(msg.say).toBe('plan');
-    expect(msg.planData?.workflow).toBe(true);
     expect(msg.parts?.[0]).toMatchObject({
-      id: 'plan:workflow-test',
+      id: 'plan:plan-test',
       type: 'plan',
       status: 'running',
-      data: { planData: expect.objectContaining({ planId: 'workflow-test' }) },
+      data: { planData: expect.objectContaining({ planId: 'plan-test' }) },
     });
-    expect(useChatStore.getState().workflowPlanActive).toBe(true);
   });
 });
 
@@ -312,7 +307,6 @@ describe('rpc.ui.chat.subagent_update', () => {
       activeConversationId: null,
       isStreaming: false,
       isCancelling: false,
-      workflowPlanActive: false,
       _persistenceReady: false,
     });
     useChatStore.getState().createConversation();
@@ -351,7 +345,6 @@ describe('rpc.ui.chat.interactive_snapshot', () => {
       activeConversationId: null,
       isStreaming: false,
       isCancelling: false,
-      workflowPlanActive: false,
       _persistenceReady: false,
     });
     useChatStore.getState().createConversation();

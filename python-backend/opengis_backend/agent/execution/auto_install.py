@@ -102,8 +102,7 @@ def reserved_platform_imports(packages: Set[str]) -> list[str]:
 
     These are not third-party dependencies. Installing them from PyPI is
     almost always wrong and can mask the real issue: the agent should call
-    registered OpenGIS function tools, or use the generated opengis_worker
-    helper only inside resident worker code.
+    registered OpenGIS function tools.
     """
     return sorted(pkg for pkg in packages if pkg in _RESERVED_PLATFORM_IMPORTS)
 
@@ -115,8 +114,7 @@ def platform_import_error(packages: Set[str]) -> str:
     names = ", ".join(reserved)
     return (
         f"OpenGIS platform import(s) are not Python packages to install: {names}. "
-        "Use registered function tools for map/file/workflow/worker operations. "
-        "Only resident worker main.py code may import the generated opengis_worker helper."
+        "Use registered function tools for map and file operations."
     )
 
 

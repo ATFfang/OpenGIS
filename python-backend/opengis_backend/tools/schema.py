@@ -172,7 +172,7 @@ class ToolSchema:
     examples: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     version: str = "1.0.0"
-    group: str = "core"  # "core" = always-on, "qgis" = requires attach, etc.
+    group: str = "core"  # "core" = always-on, "osm" = optional, etc.
 
     def to_dict(self) -> dict:
         return {

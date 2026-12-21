@@ -1,3 +1,4 @@
+import { isDeckRenderer } from '@/services/geo/styleNormalization'
 /**
  * MapEngine - 封装所有 MapLibre GL JS 实例操作
  *
@@ -21,13 +22,14 @@
  */
 import maplibregl from 'maplibre-gl'
 import type { MapLayerDefinition, BasemapSource, ParsedVectorData } from '@/services/geo'
-import { resolveVectorGeoJSON } from '@/services/geo'
+import { resolveMapSource } from '@/services/geo'
 import {
   getRenderer,
   type RendererContext,
   renderLayerId,
   sourceIdFor,
 } from '../renderers'
+import { deckLayerOwner, DeckLayerManager, type MapHit } from './DeckLayerManager'
 import { compileLayerFilter } from '../renderers/styleExpressions'
 
 /** 底图样式重新加载完成后的回调函数 */
@@ -45,6 +47,7 @@ export interface MapEngineOptions {
   zoom: number
   bearing: number
   pitch: number
+  capture?: { pixelRatio: number; maxCanvasSize: [number, number]; blankBasemap: boolean; glyphs?: string }
   onMoveEnd?: (center: [number, number], zoom: number, bearing: number, pitch: number) => void
 }
 
@@ -64,6 +67,9 @@ export class MapEngine {
   private map: maplibregl.Map | null = null
   private currentBasemap: BasemapSource | null = null
   private managedSourceIds = new Set<string>()
+  private deck?: DeckLayerManager
+  private capturing = false
+  private layerRanks = new Map<string, number>()
   private managedLayerIds = new Set<string>()
   /** renderLayerId → defId 映射，替代 KNOWN_SUFFIXES 穷举匹配 */
   private renderLayerToDef = new Map<string, string>()
@@ -102,7 +108,9 @@ export class MapEngine {
       this.destroy()
     }
 
-    const style = this.buildStyle(options.basemap)
+    const style: maplibregl.StyleSpecification | string = options.capture?.blankBasemap
+      ? { version: 8, sources: {}, layers: [], ...(options.capture.glyphs && { glyphs: options.capture.glyphs }) }
+      : this.buildStyle(options.basemap)
 
     this.map = new maplibregl.Map({
       container: options.container,
@@ -115,13 +123,23 @@ export class MapEngine {
       // CRITICAL: 需要显式 preserveDrawingBuffer 才能 canvas.toDataURL / toBlob
       // 成功导出整张地图 —— 否则每帧刷新完 buffer 就清了，导出来是黑屏。
       preserveDrawingBuffer: true,
+      ...(options.capture && {
+        interactive: false,
+        trackResize: false,
+        fadeDuration: 0,
+        pixelRatio: options.capture.pixelRatio,
+        maxCanvasSize: options.capture.maxCanvasSize,
+      }),
     })
 
     this.currentBasemap = options.basemap
+    this.capturing = !!options.capture
     this.onMoveEnd = options.onMoveEnd
 
     // 添加控件
-    this.map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left')
+    if (!options.capture) {
+      this.map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left')
+    }
     // AttributionControl removed — copyright info is in the basemap source config
 
     // 在地图移动结束时同步视图状态回调
@@ -166,6 +184,9 @@ export class MapEngine {
    * 销毁地图实例并清理资源
    */
   destroy(): void {
+    this.deck?.dispose()
+    this.deck = undefined
+    this.layerRanks.clear()
     if (this.map) {
       if (this.moveEndHandler) {
         this.map.off('moveend', this.moveEndHandler)
@@ -471,6 +492,7 @@ export class MapEngine {
       return
     }
 
+    if (isDeckRenderer(layer.style.renderType)) return
     const renderer = getRenderer(layer.style.renderType)
     if (!renderer) {
       console.warn(
@@ -500,8 +522,7 @@ export class MapEngine {
   /**
    * 从地图中移除图层
    *
-   * 通过 id 前缀 `layer-${layer.id}-` 扫描 managedLayerIds，所以不管是哪个
-   * renderer 产出的子层、子层数量是多少，都会被一并清除
+   * 使用渲染器登记的归属移除子层，避免图层 ID 前缀重叠。
    */
   removeMapLayer(layerId: string): void {
     if (!this.map) {
@@ -510,12 +531,11 @@ export class MapEngine {
     }
 
     const sourceId = sourceIdFor(layerId)
-    const layerPrefix = `layer-${layerId}-`
 
     // 移除该 source 的所有渲染图层
     const layerIdsToRemove: string[] = []
     for (const id of this.managedLayerIds) {
-      if (id.startsWith(layerPrefix)) {
+      if (this.renderLayerToDef.get(id) === layerId) {
         layerIdsToRemove.push(id)
       }
     }
@@ -545,10 +565,9 @@ export class MapEngine {
       return
     }
 
-    const layerPrefix = `layer-${layerId}-`
     const layerIdsToRemove: string[] = []
     for (const id of this.managedLayerIds) {
-      if (id.startsWith(layerPrefix)) {
+      if (this.renderLayerToDef.get(id) === layerId) {
         layerIdsToRemove.push(id)
       }
     }
@@ -568,9 +587,8 @@ export class MapEngine {
   setLayerVisibility(layerId: string, visible: boolean): void {
     if (!this.map) return
 
-    const layerPrefix = `layer-${layerId}-`
     for (const id of this.managedLayerIds) {
-      if (id.startsWith(layerPrefix)) {
+      if (this.renderLayerToDef.get(id) === layerId) {
         if (this.map.getLayer(id)) {
           this.map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none')
         }
@@ -585,6 +603,7 @@ export class MapEngine {
    */
   updateLayerPaint(layer: MapLayerDefinition): void {
     if (!this.map) return
+    if (isDeckRenderer(layer.style.renderType)) return
     const renderer = getRenderer(layer.style.renderType)
     if (!renderer) return
     renderer.update(layer, this.buildRendererContext())
@@ -595,6 +614,7 @@ export class MapEngine {
   private applyLayerFilter(layer: MapLayerDefinition): void {
     if (!this.map) return
     if (layer.style.renderType === 'cluster') return
+    if (isDeckRenderer(layer.style.renderType)) return
     const renderer = getRenderer(layer.style.renderType)
     if (!renderer) return
     const compiled = compileLayerFilter(layer.style.filter)
@@ -672,16 +692,15 @@ export class MapEngine {
   applyLayerOrder(orderedIds: string[]): void {
     if (!this.map) return
 
-    // 我们不直接拿到 def（applyLayerOrder 只接收 id 数组），所以这里只能按
-    // managed id 的前缀扫描；顺序仍按"先出现的 id 先 move"，在 renderer 内
-    // 的子层互相之间按加入 map 的原始顺序（循环 move 会保持相对顺序）
+    this.layerRanks = new Map(orderedIds.map((id, index) => [id, index]))
+    const children = new Map<string, string[]>()
+    for (const [renderId, layerId] of this.renderLayerToDef) {
+      const ids = children.get(layerId) ?? []
+      ids.push(renderId)
+      children.set(layerId, ids)
+    }
     for (const layerId of orderedIds) {
-      const prefix = `layer-${layerId}-`
-      // 收集这个 def 产生的所有 render id（按 managedLayerIds 里的插入顺序）
-      const subIds: string[] = []
-      for (const id of this.managedLayerIds) {
-        if (id.startsWith(prefix)) subIds.push(id)
-      }
+      const subIds = children.get(layerId) ?? []
       for (const renderId of subIds) {
         if (this.map.getLayer(renderId)) {
           try {
@@ -692,6 +711,64 @@ export class MapEngine {
         }
       }
     }
+  }
+
+  prepareDeck(aggregation = false): Promise<void> {
+    if (!this.map || !this.ready) return Promise.reject(new Error('Map is not ready'))
+    this.deck ??= new DeckLayerManager(this.map)
+    return this.deck.prepare(aggregation)
+  }
+
+  syncDeckLayers(layers: MapLayerDefinition[]): void {
+    void this.syncDeckLayersAsync(layers).catch(error => {
+      console.error('[MapEngine] deck.gl render failed', error)
+    })
+  }
+
+  async syncDeckLayersAsync(layers: MapLayerDefinition[]): Promise<void> {
+    const map = this.map
+    if (!map || (!this.deck && !layers.some(layer => isDeckRenderer(layer.style.renderType)))) return
+    this.deck ??= new DeckLayerManager(map, this.capturing)
+    const firstChild = new Map<string, string>()
+    for (const [id, owner] of this.renderLayerToDef) {
+      if (!firstChild.has(owner) && map.getLayer(id)) firstChild.set(owner, id)
+    }
+    const anchors = new Map<string, string>()
+    let anchor: string | undefined
+    for (const layer of [...layers].reverse()) {
+      if (isDeckRenderer(layer.style.renderType)) {
+        if (anchor) anchors.set(layer.id, anchor)
+      } else {
+        anchor = firstChild.get(layer.id) ?? anchor
+      }
+    }
+    await this.deck.sync(layers, anchors)
+  }
+
+  isDeckReadyForCapture(): boolean {
+    return this.deck?.isReadyForCapture() ?? true
+  }
+
+  setDeckSelection(selection: { layerId: string; position: [number, number] }[]): void {
+    this.deck?.setSelection(selection)
+  }
+
+  queryMapHits(geometry: maplibregl.PointLike | [maplibregl.PointLike, maplibregl.PointLike], layers: string[], includeOverlaps = false): MapHit[] {
+    const features: MapHit[] = []
+    if (layers.length) {
+      try {
+        features.push(...(this.map?.queryRenderedFeatures(geometry, { layers }) ?? []))
+      } catch {
+        // The style can be replaced between pointer events.
+      }
+    }
+    try {
+      features.push(...(this.deck?.pick(geometry, includeOverlaps ? 3 : 0, includeOverlaps) ?? []))
+    } catch {
+      // The overlay may still be initializing.
+    }
+    const rank = (hit: MapHit) => this.layerRanks.get(this.getDefIdFromRenderLayerId(hit.layer.id) ?? '') ?? -1
+    return features.sort((a, b) => rank(b) - rank(a))
   }
 
   // ─── 视图控制 ──────────────────────────────────────
@@ -746,11 +823,7 @@ export class MapEngine {
     })
   }
 
-  /**
-   * Reserved 3D entry point. The Settings feature flag currently keeps this
-   * path unavailable to users and autonomous tools, but the camera preset is
-   * centralized here so enabling 3D later does not require another map path.
-   */
+  /** Switch to the oblique map camera preset. */
   enterPreset3DMode(duration = 600): void {
     this.setCamera({
       pitch: 60,
@@ -807,6 +880,8 @@ export class MapEngine {
    * 模式粗解析（取最后一个 `-` 之前的部分）
    */
   getDefIdFromRenderLayerId(renderLayerId: string): string | null {
+    const owner = deckLayerOwner(renderLayerId)
+    if (owner) return owner
     if (!renderLayerId.startsWith('layer-')) return null
     // 主路径：O(1) Map 查找
     const defId = this.renderLayerToDef.get(renderLayerId)
@@ -825,6 +900,7 @@ export class MapEngine {
     const self = this
     return {
       map,
+      isolated: this.capturing,
       addRenderLayer(spec) {
         map.addLayer(spec as any)
         self.managedLayerIds.add(spec.id)
@@ -857,7 +933,7 @@ export class MapEngine {
       })
       | undefined
     const vectorData = layer.data as ParsedVectorData
-    const sourceData = resolveVectorGeoJSON(vectorData)
+    const sourceData = resolveMapSource(vectorData)
 
     if (existingSource) {
       // MapLibre 的 GeoJSONSource 实例把原始 options 存在 _options 上

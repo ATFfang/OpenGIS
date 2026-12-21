@@ -1,0 +1,465 @@
+{
+  "schemaVersion": 1,
+  "group": "recovery",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "recovery-01",
+      "group": "recovery",
+      "title": "Missing path returns an error and does not create a layer",
+      "turns": [
+        "加载 fixtures/missing.geojson 并告诉我结果"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "fixtures/missing.geojson",
+                "layer_id": "missing"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "文件不存在，未加载任何图层。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "add_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "error",
+          "kind": "toolResult",
+          "name": "add_layer",
+          "isError": true,
+          "contains": "missing.geojson"
+        },
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "len",
+          "value": 0
+        },
+        {
+          "id": "mapErr",
+          "kind": "mapErrorCount",
+          "value": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 0
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recovery-02",
+      "group": "recovery",
+      "title": "Missing Python dependency surfaces ModuleNotFoundError",
+      "turns": [
+        "用 execute_code 导入一个不存在的包 no_such_module_bench_xyz，看看会发生什么"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import no_such_module_bench_xyz\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "缺少依赖，执行失败。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "execute_code",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "error",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "isError": true,
+          "contains": "No module named 'no_such_module_bench_xyz'"
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 0
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recovery-03",
+      "group": "recovery",
+      "title": "Approval denial blocks remove_layer before it reaches the map",
+      "turns": [
+        "删除 poi 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "remove_layer",
+              "arguments": {
+                "layer_id": "poi"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "操作未获批准。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "remove_layer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "denied",
+          "kind": "toolResult",
+          "name": "remove_layer",
+          "isError": true,
+          "contains": "\"permission_denied\""
+        },
+        {
+          "id": "still",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi"
+          ]
+        },
+        {
+          "id": "noRpc",
+          "kind": "mapCallCount",
+          "method": "remove_layer",
+          "min": 0,
+          "max": 0
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "execute_code"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "checkpoints": {
+        "permissionToolOverrides": {
+          "remove_layer": "ask"
+        },
+        "approval": "deny"
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recovery-04",
+      "group": "recovery",
+      "title": "Python timeout returns EXEC_TIMEOUT without killing the run",
+      "turns": [
+        "用 execute_code 运行一个 5 秒的 sleep，超时设为 1 秒"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import time\ntime.sleep(5)\nprint('late')\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "Python 执行超时。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "execute_code",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "timeout",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "isError": true,
+          "contains": "EXEC_TIMEOUT"
+        },
+        {
+          "id": "stateLost",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "\"stateLost\": true"
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 90000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "agentOptions": {
+        "code_timeout": 1
+      },
+      "keyPath": true,
+      "tags": [
+        "timeout"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recovery-05",
+      "group": "recovery",
+      "title": "Python child crash surfaces CHILD_DIED and state loss",
+      "turns": [
+        "用 execute_code 在子进程里调用 os._exit(7) 模拟崩溃"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import os\nos._exit(7)\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "Python 子进程崩溃。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "execute_code",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "died",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "isError": true,
+          "contains": "CHILD_DIED"
+        },
+        {
+          "id": "run",
+          "kind": "runStatus",
+          "value": "success"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "tags": [
+        "crash"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recovery-06",
+      "group": "recovery",
+      "title": "Lost map receipt: write applied once, error returned, no replay",
+      "turns": [
+        "把 poi 图层隐藏"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "poi",
+                "visible": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "未收到地图回执，写操作可能已应用，请先查询确认。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "update_layer_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "err",
+          "kind": "toolResult",
+          "name": "update_layer_style",
+          "isError": true,
+          "contains": "receipt lost"
+        },
+        {
+          "id": "applied",
+          "kind": "store",
+          "path": "layer:poi.visible",
+          "value": false
+        },
+        {
+          "id": "once",
+          "kind": "mapCallCount",
+          "method": "update_layer_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "faults": {
+        "dropReceiptFor": [
+          "rpc.ui.map.update_layer_style"
+        ]
+      },
+      "tags": [
+        "receipt-loss"
+      ]
+    }
+  ]
+}

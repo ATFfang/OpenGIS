@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -30,7 +30,6 @@ export type ToolCallStatus = 'pending' | 'running' | 'completed' | 'failed'
 
 interface ToolCallRowProps {
   toolName?: string
-  toolCallId?: string
   toolArgs?: Record<string, unknown>
   output?: string
   status?: ToolCallStatus
@@ -50,7 +49,6 @@ interface EditFileResult {
 
 export const ToolCallRow = memo(({
   toolName,
-  toolCallId,
   toolArgs,
   output = '',
   status,
@@ -58,13 +56,8 @@ export const ToolCallRow = memo(({
   isExpanded,
   onToggleExpand,
 }: ToolCallRowProps) => {
-  const [editDiffExpanded, setEditDiffExpanded] = useState(true)
   const tool = parseTool({ toolName, toolArgs, output })
   const editResult = tool && isEditFileTool(tool.tool) ? getEditFileResult(output, tool) : null
-
-  useEffect(() => {
-    if (editResult?.diff) setEditDiffExpanded(true)
-  }, [toolCallId, editResult?.diff])
 
   if (!tool) return null
 
@@ -72,22 +65,10 @@ export const ToolCallRow = memo(({
   const isFailed = status === 'failed'
   const isCompleted = status === 'completed'
 
-  const { icon, title, content } = getToolDisplay(tool, status)
-  const showDetails = shouldShowToolDetails(tool.tool, status, editResult)
+  const { icon, title } = getToolDisplay(tool, status)
+  const content = tool.content
   const detailLabel = getDetailLabel(tool.tool, tool)
   const durationLabel = formatDuration(durationMs ?? 0)
-  const effectiveExpanded = editResult
-    ? editDiffExpanded
-    : isExpanded
-
-  const handleToggleDetails = () => {
-    if (editResult) {
-      setEditDiffExpanded((value) => !value)
-      return
-    }
-    onToggleExpand()
-  }
-
   return (
     <div className="group">
       {/* Header */}
@@ -118,17 +99,18 @@ export const ToolCallRow = memo(({
       </div>
 
       {/* Collapsible content */}
-      {showDetails && content && (
-        <div className="bg-bg-secondary/65 rounded-lg overflow-hidden border border-border/12 ml-6">
+      {content && (
+        <div className="ml-6 overflow-hidden rounded-md bg-bg-tertiary/50">
           <button
-            onClick={handleToggleDetails}
+            onClick={onToggleExpand}
+            aria-expanded={isExpanded}
             className="w-full flex items-center text-text-muted py-1.5 px-3 cursor-pointer select-none bg-transparent border-none text-left text-[11px] hover:text-text-secondary hover:bg-bg-hover/35 transition-all duration-150"
           >
             <span className="whitespace-nowrap overflow-hidden text-ellipsis mr-2 flex-1 text-left font-mono [direction:rtl]">
               {detailLabel}
             </span>
             <span className="transition-transform duration-150">
-              {effectiveExpanded ? (
+              {isExpanded ? (
                 <ChevronDown className="w-3 h-3 shrink-0" />
               ) : (
                 <ChevronRight className="w-3 h-3 shrink-0" />
@@ -136,8 +118,8 @@ export const ToolCallRow = memo(({
             </span>
           </button>
 
-          {effectiveExpanded && (
-            <div className="border-t border-border/12">
+          {isExpanded && (
+            <div>
               {editResult ? (
                 <EditFileDiff result={editResult} />
               ) : (
@@ -196,16 +178,14 @@ function buildToolContent(
 ): string {
   const name = toolName || ''
   if (isCodeExecutionTool(name)) {
-    return output
+    const code = typeof args.code === 'string' ? args.code : ''
+    return [code, output].filter(Boolean).join('\n\n')
   }
   if (isEditFileTool(name)) {
     const result = parseEditFileOutput(output)
     if (result?.diff) return result.diff
   }
-  if (output) {
-    return output || JSON.stringify(args, null, 2)
-  }
-  return ''
+  return output || (Object.keys(args).length ? JSON.stringify(args, null, 2) : '')
 }
 
 function isCodeExecutionTool(toolName: string): boolean {
@@ -216,26 +196,12 @@ function isEditFileTool(toolName: string): boolean {
   return toolName === 'edit_file' || toolName === 'replace_in_file' || toolName === 'editedExistingFile'
 }
 
-function shouldShowToolDetails(
-  toolName: string,
-  status: ToolCallStatus | undefined,
-  editResult?: EditFileResult | null,
-): boolean {
-  if (isCodeExecutionTool(toolName)) {
-    return false
-  }
-  if (isEditFileTool(toolName)) {
-    return !!editResult?.diff || status === 'failed'
-  }
-  return status === 'failed'
-}
-
 function getDetailLabel(toolName: string, tool: ToolInfo): string {
-  if (isCodeExecutionTool(toolName)) return 'Python output'
+  if (isCodeExecutionTool(toolName)) return 'Python details'
   if (isEditFileTool(toolName)) {
     return 'File changes'
   }
-  return tool.path ? `${tool.path}\u200E` : 'Error details'
+  return tool.path ? `${tool.path}\u200E` : 'Tool details'
 }
 
 function getEditFileResult(output: string, tool: ToolInfo): EditFileResult | null {
@@ -369,7 +335,7 @@ function diffLineStyle(line: string): { bg: string; text: string; gutter: string
 function getToolDisplay(
   tool: ToolInfo,
   status: ToolCallStatus | undefined,
-): { icon: React.ReactNode; title: string; content: string | null } {
+): { icon: React.ReactNode; title: string } {
   const iconSize = 'w-3 h-3'
 
   switch (tool.tool) {
@@ -379,7 +345,6 @@ function getToolDisplay(
       return {
         icon: <PencilIcon className={iconSize} />,
         title: 'Editing file',
-        content: tool.content || null,
       }
     case 'newFileCreated':
     case 'create_file':
@@ -387,21 +352,18 @@ function getToolDisplay(
       return {
         icon: <FilePlus2 className={iconSize} />,
         title: 'Creating file',
-        content: tool.content || null,
       }
     case 'fileDeleted':
     case 'delete_file':
       return {
         icon: <SquareMinus className={iconSize} />,
         title: 'Deleting file',
-        content: tool.content || null,
       }
     case 'readFile':
     case 'read_file':
       return {
         icon: <FileCode2 className={iconSize} />,
         title: 'Reading file',
-        content: null,
       }
     case 'listFilesTopLevel':
     case 'listFilesRecursive':
@@ -409,58 +371,49 @@ function getToolDisplay(
       return {
         icon: <FolderOpen className={iconSize} />,
         title: 'Listing directory',
-        content: tool.content || null,
       }
     case 'searchFiles':
     case 'search_files':
       return {
         icon: <Search className={`${iconSize} rotate-90`} />,
         title: `Searching "${tool.regex || ''}"`,
-        content: tool.content || null,
       }
     case 'execute_command':
       return {
         icon: <Terminal className={iconSize} />,
         title: 'Running command',
-        content: tool.content || null,
       }
     case 'gis_load_data':
       return {
         icon: <Database className={iconSize} />,
         title: 'Loading GIS data',
-        content: tool.content || null,
       }
     case 'gis_buffer_analysis':
     case 'gis_overlay_analysis':
       return {
         icon: <Globe className={iconSize} />,
         title: `Running ${tool.tool.replace('gis_', '').replace('_', ' ')}`,
-        content: tool.content || null,
       }
     case 'gis_render_map':
       return {
         icon: <Globe className={iconSize} />,
         title: 'Rendering map',
-        content: tool.content || null,
       }
     case 'gis_render_chart':
       return {
         icon: <BarChart3 className={iconSize} />,
         title: 'Rendering chart',
-        content: tool.content || null,
       }
     case 'gis_execute_python':
     case 'execute_code':
       return {
         icon: <Code2 className={iconSize} />,
         title: 'Executing Python',
-        content: tool.content || null,
       }
     default:
       return {
         icon: status === 'failed' ? <AlertCircle className={iconSize} /> : <Wrench className={iconSize} />,
         title: `Using ${tool.tool}`,
-        content: tool.content || null,
       }
   }
 }
