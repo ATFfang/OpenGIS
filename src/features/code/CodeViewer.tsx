@@ -1,3 +1,4 @@
+import { CloseButton } from '@/components/CloseButton'
 /**
  * CodeViewer — displays source code with syntax highlighting,
  * line numbers, and execution results panel.
@@ -17,13 +18,11 @@ import { oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import {
   Copy,
   Check,
-  X,
   AlertCircle,
   CheckCircle2,
   Clock,
   Terminal,
   FileCode,
-  GitBranch,
   Eye,
   FileCode2,
   PackageOpen,
@@ -320,12 +319,10 @@ function ExecutionResultPanel({ result, onClose }: ExecutionResultPanelProps) {
           )}
         </div>
 
-        <button
+        <CloseButton
           onClick={onClose}
-          className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
-        >
-          <X className="w-3 h-3" />
-        </button>
+          size="compact"
+        />
       </div>
 
       {/* Error message */}
@@ -402,13 +399,10 @@ export function CodeTabHeader({ tabs, activeTabId, onTabClick, onTabClose }: Cod
     <div className="app-region-no-drag h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar-none">
       <div className="flex h-full w-max items-center gap-1.5 px-1.5">
         {tabs.map((tab) => {
-          const isWorkflow = tab.language === 'workflow'
           const isOperation = tab.language === 'operation'
           const isActive = tab.id === activeTabId
-          const Icon = isWorkflow ? GitBranch : isOperation ? PackageOpen : FileCode
-          const iconClass = isWorkflow
-            ? 'text-accent-geo'
-            : isOperation
+          const Icon = isOperation ? PackageOpen : FileCode
+          const iconClass = isOperation
               ? 'text-accent-success'
               : 'text-yellow-400'
           return (
@@ -435,7 +429,7 @@ export function CodeTabHeader({ tabs, activeTabId, onTabClick, onTabClose }: Cod
             >
               <Icon className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />
               <span className="min-w-0 flex-1 truncate text-xs">{tab.title}</span>
-              <button
+              <CloseButton
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation()
@@ -448,11 +442,8 @@ export function CodeTabHeader({ tabs, activeTabId, onTabClick, onTabClose }: Cod
                     onTabClose(tab.id)
                   }
                 }}
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-text-muted opacity-55 transition-colors hover:bg-bg-hover hover:text-text-primary group-hover/tab:opacity-100"
-                aria-label={`Close ${tab.title}`}
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
+                aria-label={`Close ${tab.title}`} size="compact" className="opacity-60 group-hover/tab:opacity-100 focus-visible:opacity-100"
+              />
             </div>
           )
         })}

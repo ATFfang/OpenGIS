@@ -1,8 +1,16 @@
 import { type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react'
-import { FileText, GitBranch, Paperclip, Send, Square, Wrench, X, Zap } from 'lucide-react'
+import { FileText, Paperclip, Wrench, X, Zap } from 'lucide-react'
+import { GlassLayer } from '@/components/liquid-glass/glass-layer'
+import { useIsDarkTheme } from '@/lib/useIsDarkTheme'
+import { SendArrowIcon, StopSquareIcon } from './ComposerIcons'
 import type { ChatAttachment } from '@/stores/chatStore'
 import { useT } from '@/i18n'
 import { AttachPanel } from './AttachPanel'
+import { LiquidGlassIconButton } from './LiquidGlassIconButton'
+
+/** Softer than the kit defaults: the composer reads as glass without inner shading. */
+const COMPOSER_OPTICS = { inner: 0.19, bevel: 0.32, reflection: 0.26, caustic: 0.24, rim: 0.34, rimWidth: 0.55 }
+const DARK_COMPOSER_OPTICS = { inner: 0.1, bevel: 0.25, reflection: 0.32, caustic: 0.2, rim: 0.35 }
 
 interface ChatComposerProps {
   inputValue: string
@@ -12,17 +20,20 @@ interface ChatComposerProps {
   dragHint: string | null
   isBusy: boolean
   isCancelling: boolean
-  textAreaRef: RefObject<HTMLTextAreaElement>
+  textAreaRef: RefObject<HTMLTextAreaElement | null>
   onInputChange: (value: string) => void
   onTextAreaResize: () => void
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void
   onSend: () => void
   onStop: () => void
+  /** T8: while busy, send as a correction for the current turn. */
+  onSteer?: () => void
+  /** T8: while busy, continue after the current answer finishes. */
+  onFollowUp?: () => void
   onToggleAttachPanel: () => void
   onCloseAttachPanel: () => void
   onAttachFile: () => void
-  onAttachWorkflow: (entry: { path: string; name: string }) => void
   onAttachToolGroup: (name: string, groups: string[]) => void
   onRemoveAttachment: (index: number) => void
 }
@@ -40,26 +51,29 @@ export function ChatComposer({
   onPaste,
   onSend,
   onStop,
+  onSteer,
+  onFollowUp,
   onToggleAttachPanel,
   onCloseAttachPanel,
   onAttachFile,
-  onAttachWorkflow,
   onAttachToolGroup,
   onRemoveAttachment,
   isDragOver,
   dragHint,
 }: ChatComposerProps) {
   const t = useT()
+  const isDark = useIsDarkTheme()
 
   return (
     <div className="p-3 pt-2 relative">
       <div
+        data-glass-host=""
         className={`
-          relative bg-bg-secondary rounded-2xl border transition-all duration-200
-          focus-within:border-accent-primary/40 focus-within:shadow-[0_0_0_3px_rgba(59,130,246,0.08)]
-          ${isDragOver ? 'border-accent-primary/45 shadow-[0_0_0_3px_rgba(59,130,246,0.06)]' : 'border-border'}
+          relative rounded-2xl border bg-[var(--chat-composer-surface)] transition-shadow duration-200
+          ${isDragOver ? 'border-accent-primary/45 shadow-[0_0_0_3px_rgba(59,130,246,0.06)]' : isDark ? 'border-border' : 'border-slate-500/10'}
         `}
       >
+        <GlassLayer material="tinted" swell={false} pull={false} optics={isDark ? DARK_COMPOSER_OPTICS : COMPOSER_OPTICS} />
         {isDragOver && (
           <div className="absolute inset-0 rounded-2xl bg-accent-primary/5 border border-dashed border-accent-primary/35 pointer-events-none flex items-center justify-center">
             <div className="px-3 py-1.5 rounded-full bg-bg-secondary/90 border border-border text-xs text-text-secondary shadow-sm">
@@ -74,9 +88,7 @@ export function ChatComposer({
                 key={`${attachment.path}-${index}`}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-accent-primary/10 border border-accent-primary/25 text-[11px] text-text-secondary group"
               >
-                {attachment.type === 'workflow' ? (
-                  <GitBranch className="w-3 h-3 text-accent-primary shrink-0" />
-                ) : attachment.type === 'tool_group' ? (
+                {attachment.type === 'tool_group' ? (
                   <Wrench className="w-3 h-3 text-amber-400 shrink-0" />
                 ) : (
                   <FileText className="w-3 h-3 text-text-muted shrink-0" />
@@ -114,36 +126,53 @@ export function ChatComposer({
         />
 
         <div className="absolute right-2 bottom-2 flex items-center gap-0.5">
-          <button
+          <LiquidGlassIconButton
+            tone={showAttachPanel || attachments.length > 0 ? 'primary' : 'neutral'}
             onClick={onToggleAttachPanel}
-            className={`p-2 rounded-lg transition-all duration-150 ${
-              showAttachPanel || attachments.length > 0
-                ? 'text-accent-primary bg-accent-primary/10'
-                : 'text-text-muted/40 hover:text-text-secondary hover:bg-bg-hover'
-            }`}
             title={t.chat.attachFile}
+            aria-label={t.chat.attachFile}
           >
             <Paperclip className="w-4 h-4" />
-          </button>
+          </LiquidGlassIconButton>
 
+          {isBusy && inputValue.trim() && onSteer && onFollowUp && (
+            <>
+              <button
+                onClick={onSteer}
+                className="px-2.5 py-1 text-[11px] rounded-full bg-accent-primary/15 text-accent-primary ring-1 ring-inset ring-accent-primary/25 backdrop-blur-sm hover:bg-accent-primary/25 transition-colors"
+                title={t.chat.steerAction}
+              >
+                {t.chat.steerShort}
+              </button>
+              <button
+                onClick={onFollowUp}
+                className="px-2.5 py-1 text-[11px] rounded-full bg-bg-tertiary/70 text-text-secondary ring-1 ring-inset ring-border backdrop-blur-sm hover:bg-bg-hover transition-colors"
+                title={t.chat.followUpAction}
+              >
+                {t.chat.followUpShort}
+              </button>
+            </>
+          )}
           {isBusy ? (
-            <button
+            <LiquidGlassIconButton
+              tone="danger"
               onClick={onStop}
               disabled={isCancelling}
-              className="p-2 bg-accent-danger/10 text-accent-danger hover:bg-accent-danger/20 disabled:opacity-50 disabled:cursor-wait rounded-lg transition-all duration-150 ring-1 ring-accent-danger/20"
+              aria-label={t.chat.stopGeneration}
               title={t.chat.stopGeneration}
             >
-              <Square className="w-3.5 h-3.5" />
-            </button>
+              <StopSquareIcon size={14} />
+            </LiquidGlassIconButton>
           ) : (
-            <button
+            <LiquidGlassIconButton
+              tone="primary"
               onClick={onSend}
               disabled={isBusy || (!inputValue.trim() && attachments.length === 0)}
-              className="p-2 bg-accent-primary text-white hover:bg-accent-primary/90 disabled:bg-bg-tertiary disabled:text-text-muted/30 disabled:cursor-not-allowed rounded-lg transition-all duration-150 shadow-sm disabled:shadow-none"
+              aria-label={t.chat.send}
               title={t.chat.send}
             >
-              <Send className="w-3.5 h-3.5" />
-            </button>
+              <SendArrowIcon size={16} />
+            </LiquidGlassIconButton>
           )}
         </div>
       </div>
@@ -151,33 +180,20 @@ export function ChatComposer({
       {showAttachPanel && (
         <AttachPanel
           onAttachFile={onAttachFile}
-          onAttachWorkflow={onAttachWorkflow}
           onAttachToolGroup={onAttachToolGroup}
           attachedToolGroups={attachments.filter((attachment) => attachment.type === 'tool_group').map((attachment) => attachment.name)}
           onClose={onCloseAttachPanel}
         />
       )}
 
-      <div className="flex items-center justify-between mt-1.5 px-1">
-        <span className="text-[10px] text-text-muted/40">
-          <kbd className="px-1 py-0.5 bg-bg-tertiary/50 rounded text-[9px] font-mono">↵</kbd> {t.chat.sendHint}
-          <span className="mx-1.5">·</span>
-          <kbd className="px-1 py-0.5 bg-bg-tertiary/50 rounded text-[9px] font-mono">⇧↵</kbd> {t.chat.newLineHint}
-        </span>
-        <span className="text-[10px] text-text-muted/40 flex items-center gap-1">
-          {isBusy ? (
-            <>
-              <Zap className="w-2.5 h-2.5 text-accent-primary" />
-              <span className="text-accent-primary">{isCancelling ? t.chat.cancelling : t.chat.streaming}</span>
-            </>
-          ) : (
-            <>
-              <div className="w-1.5 h-1.5 rounded-full bg-accent-success/60" />
-              {t.chat.ready}
-            </>
-          )}
-        </span>
-      </div>
+      {isBusy && (
+        <div className="flex items-center justify-end mt-1.5 px-1">
+          <span className="text-[10px] text-text-muted/40 flex items-center gap-1">
+            <Zap className="w-2.5 h-2.5 text-accent-primary" />
+            <span className="text-accent-primary">{isCancelling ? t.chat.cancelling : t.chat.streaming}</span>
+          </span>
+        </div>
+      )}
     </div>
   )
 }

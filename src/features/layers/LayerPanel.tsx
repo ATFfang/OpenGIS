@@ -10,6 +10,7 @@
  * - Zoom-to-layer
  * - Add data button (file picker + drag & drop)
  */
+import { ViewportPopup } from '@/components/ViewportPopup'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import {
   Eye,
@@ -26,10 +27,14 @@ import {
   Loader2,
   BarChart3,
   ArrowLeftRight,
+  Search,
+  X,
 } from 'lucide-react'
 import { useT } from '@/i18n'
 import { useMapStore } from '@/stores/mapStore'
-import { loadGeoFiles } from '@/services/geo'
+import { resolveDeckThematic } from '@/features/map/renderers/deckThematic'
+import { restoreDeckStyle, thematicMode } from '@/services/geo/styleNormalization'
+import { hasVectorGeoJSON, loadGeoFiles } from '@/services/geo'
 import { parseGeoTIFF } from '@/services/geo/parsers'
 import { getRasterBuffer } from '@/services/geo/rasterSourceRegistry'
 import { mapEngine } from '@/features/map/engine/MapEngine'
@@ -38,7 +43,7 @@ import type { MapLayerDefinition, LayerStyle, RasterColorRampName, RasterColorSt
 import { usePivotStore } from '@/stores/pivotStore'
 import { targetFromLayer } from '@/features/pivot/types'
 import { LayerIcon } from './LayerIcon'
-import { GraduatedStylePanel } from './GraduatedStylePanel'
+import { LayerStyleSlider } from './LayerStyleSlider'
 
 export function LayerPanel() {
   const t = useT()
@@ -54,6 +59,19 @@ export function LayerPanel() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isDragOver, setIsDragOver] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
+  const searchButtonRef = useRef<HTMLButtonElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (showSearch) searchInputRef.current?.focus()
+  }, [showSearch])
+
+  const closeSearch = () => {
+    setShowSearch(false)
+    setSearchQuery('')
+    searchButtonRef.current?.focus()
+  }
   // id of the layer currently being dragged for reordering; null when idle.
   // We distinguish this from file-system drag by guarding `onDragStart` on
   // the inner handle/row vs the panel-level `onDragOver` for files.
@@ -144,7 +162,7 @@ export function LayerPanel() {
 
   return (
     <div
-      className="w-full h-full flex flex-col bg-bg-primary overflow-hidden select-none"
+      className="w-full h-full flex flex-col overflow-hidden select-none"
       onDrop={handleFileDrop}
       onDragOver={handleFileDragOver}
       onDragLeave={handleFileDragLeave}
@@ -153,6 +171,22 @@ export function LayerPanel() {
       <div className="border-b border-border shrink-0">
         <div className="h-9 flex items-center px-3 gap-2">
           <span className="text-xs font-semibold text-text-secondary flex-1">{t.layers.title}</span>
+
+          <button
+            type="button"
+            ref={searchButtonRef}
+            onClick={() => showSearch ? closeSearch() : setShowSearch(true)}
+            aria-expanded={showSearch}
+            aria-label={t.layers.searchLayers}
+            title={t.layers.searchLayers}
+            className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
+              showSearch
+                ? 'text-accent-primary bg-accent-primary/10'
+                : 'text-text-muted hover:text-accent-primary hover:bg-accent-primary/10'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
 
           {/* Add data button */}
           <button
@@ -184,16 +218,33 @@ export function LayerPanel() {
             className="hidden"
           />
         </div>
-        {/* Search input */}
-        {layers.length > 3 && (
-          <div className="px-2 pb-1.5">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.layers.searchLayers || 'Search layers...'}
-              className="w-full h-7 text-xs bg-bg-tertiary border border-border rounded px-2 outline-none focus:border-accent-primary/40 placeholder:text-text-muted/50"
-            />
+        {showSearch && (
+          <div className="px-2 pb-1.5 animate-slide-up">
+            <div className="flex items-center gap-1.5 bg-bg-tertiary rounded-md px-2 py-1">
+              <Search className="w-3 h-3 text-text-muted shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') closeSearch()
+                }}
+                placeholder={t.layers.searchLayers}
+                aria-label={t.layers.searchLayers}
+                className="min-w-0 flex-1 bg-transparent text-xs text-text-primary placeholder:text-text-muted/50 outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); searchInputRef.current?.focus() }}
+                  aria-label={t.layers.clearSearch}
+                  className="text-text-muted hover:text-text-secondary"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -301,7 +352,6 @@ function LayerItem({
 }: LayerItemProps) {
   const t = useT()
   const [expanded, setExpanded] = useState(false)
-  const [showClassification, setShowClassification] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const setLayerOpacity = useMapStore((s) => s.setLayerOpacity)
   const updateLayerStyle = useMapStore((s) => s.updateLayerStyle)
@@ -316,21 +366,11 @@ function LayerItem({
   // Determine geometry-based type (independent of renderType, so graduated/categorized still know the geometry)
   const isPointGeom = layer.data.kind === 'vector' && (layer.data.geometryType === 'Point' || layer.data.geometryType === 'MultiPoint')
   const isFillGeom = layer.data.kind === 'vector' && (layer.data.geometryType === 'Polygon' || layer.data.geometryType === 'MultiPolygon')
-  const isClassified = layer.style.renderType === 'graduated' || layer.style.renderType === 'categorized'
+  const isClassified = Boolean(thematicMode(layer.style))
   // Geometry flags consumed by style controls.
-  const isPointLayer = layer.style.renderType === 'circle' || layer.style.renderType === 'symbol'
+  const isPointLayer = layer.style.renderType === 'deck-scatter' || layer.style.renderType === 'circle' || layer.style.renderType === 'symbol'
   const isFillLayer = layer.style.renderType === 'fill'
   const sourcePath = layer.meta.filePath ?? (layer.data.kind === 'raster' ? layer.data.sourcePath : undefined) ?? null
-
-  const handlePathDragStart = useCallback(
-    (e: React.DragEvent) => {
-      if (!sourcePath) return
-      e.dataTransfer.effectAllowed = 'copy'
-      e.dataTransfer.setData('text/plain', sourcePath)
-      e.dataTransfer.setData('application/x-opengis-path', sourcePath)
-    },
-    [sourcePath]
-  )
 
   const handleRowDragStart = useCallback(
     (e: React.DragEvent) => {
@@ -379,9 +419,6 @@ function LayerItem({
 
   return (
     <div
-      draggable={Boolean(sourcePath)}
-      onDragEnd={onDragEnd}
-      onDragStart={sourcePath ? handlePathDragStart : undefined}
       onDragOver={handleRowDragOver}
       onDrop={handleRowDrop}
       onContextMenu={handleContextMenu}
@@ -403,13 +440,14 @@ function LayerItem({
 
       {/* Main row */}
       <div
-        className="flex items-center gap-1.5 px-2 py-1.5 cursor-pointer"
+        className="group/header relative flex items-center gap-1.5 px-2 py-1.5 cursor-pointer"
         onClick={onSelect}
       >
         {/* Drag handle — only this element is draggable, hidden during search */}
         <div
           draggable={!searchQuery}
           onDragStart={handleRowDragStart}
+          onDragEnd={onDragEnd}
           className={`w-3 h-4 flex items-center justify-center shrink-0 ${
             searchQuery
               ? 'text-transparent'
@@ -457,6 +495,7 @@ function LayerItem({
         <LayerIcon
           geometryType={layer.data.kind === 'vector' ? layer.data.geometryType : undefined}
           color={layer.style.color}
+          style={layer.style}
           className="shrink-0"
         />
 
@@ -503,29 +542,36 @@ function LayerItem({
           </span>
         )}
 
-        {/* Action buttons (visible on hover) */}
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onZoomTo()
-            }}
-            className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-            title={t.layers.zoomToLayer}
-          >
-            <Maximize2 className="w-3 h-3" />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove()
-            }}
-            className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-accent-danger hover:bg-accent-danger/10 transition-colors"
-            title={t.layers.removeLayer}
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
+        {layer.data.kind === 'vector' && layer.data.sampled && !hasVectorGeoJSON(layer.data.dataHandle) && (
+          <span className="shrink-0 text-[10px] text-text-muted" title={t.layers.incompleteDataHint}>
+            {t.layers.incompleteData}
+          </span>
+        )}
+
+        {!isRenaming && (
+          <div className="layer-row-actions absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded-md p-0.5 opacity-0 pointer-events-none group-hover/header:opacity-100 group-hover/header:pointer-events-auto group-focus-within/header:opacity-100 group-focus-within/header:pointer-events-auto transition-opacity">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onZoomTo()
+              }}
+              className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
+              title={t.layers.zoomToLayer}
+            >
+              <Maximize2 className="w-3 h-3" />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onRemove()
+              }}
+              className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-accent-danger hover:bg-accent-danger/10 transition-colors"
+              title={t.layers.removeLayer}
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Expanded details */}
@@ -553,8 +599,11 @@ function LayerItem({
               isFillGeom={isFillGeom}
               onStyleChange={(updates) => updateLayerStyle(layer.id, updates)}
               onOpacityChange={(v) => setLayerOpacity(layer.id, v)}
-              onEditClassification={() => setShowClassification(true)}
               onResetToSingle={() => {
+                if (layer.style.renderType === 'deck-scatter') {
+                  updateLayerStyle(layer.id, { graduated: undefined, categorized: undefined, legend: undefined })
+                  return
+                }
                 let defaultType: LayerStyle['renderType'] = 'fill'
                 if (layer.data.kind === 'vector') {
                   const gt = layer.data.geometryType
@@ -569,34 +618,13 @@ function LayerItem({
               }}
             />
           ) : (
-            <>
-              <StylePanel
-                layer={layer}
-                isPointLayer={isPointLayer}
-                isFillLayer={isFillLayer}
-                onStyleChange={(updates) => updateLayerStyle(layer.id, updates)}
-                onOpacityChange={(v) => setLayerOpacity(layer.id, v)}
-                onRasterStyleChange={(raster) => rerenderRasterLayer(layer, raster, addLayer)}
-              />
-
-              {/* Classification button — only for vector layers */}
-              {layer.data.kind === 'vector' && (
-                <button
-                  onClick={() => setShowClassification(true)}
-                  className="mt-2 w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-2xs font-medium text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 rounded-lg transition-colors"
-                >
-                  <BarChart3 className="w-3 h-3" />
-                  {t.layers.classificationRenderer}
-                </button>
-              )}
-            </>
-          )}
-
-          {/* Classification panel (modal) */}
-          {showClassification && (
-            <GraduatedStylePanel
+            <StylePanel
               layer={layer}
-              onClose={() => setShowClassification(false)}
+              isPointLayer={isPointLayer}
+              isFillLayer={isFillLayer}
+              onStyleChange={(updates) => updateLayerStyle(layer.id, updates)}
+              onOpacityChange={(v) => setLayerOpacity(layer.id, v)}
+              onRasterStyleChange={(raster) => rerenderRasterLayer(layer, raster, addLayer)}
             />
           )}
 
@@ -630,28 +658,11 @@ function LayerContextMenu({
   onClose: () => void
   onOpenPivot: () => void
 }) {
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const handleMouseDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose()
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [onClose])
-
   return (
-    <div
-      ref={menuRef}
-      className="fixed z-[9999] bg-bg-secondary border border-border rounded-lg shadow-xl py-1 min-w-[160px] animate-fade-in"
-      style={{ left: position.x, top: position.y }}
+    <ViewportPopup
+      position={position}
+      onClose={onClose}
+      className="min-w-[160px] rounded-lg border border-border bg-bg-secondary py-1 shadow-xl"
     >
       <button
         onClick={onOpenPivot}
@@ -660,7 +671,7 @@ function LayerContextMenu({
         <BarChart3 className="w-3.5 h-3.5" />
         <span>数据透视</span>
       </button>
-    </div>
+    </ViewportPopup>
   )
 }
 
@@ -669,7 +680,7 @@ function LayerContextMenu({
 /**
  * Compact summary panel shown when a layer uses graduated/categorized rendering.
  * Displays: legend preview + common paint controls (strokeWidth, radius, opacity)
- * + buttons to edit classification or switch back to single-color.
+ * and a shortcut back to single-color styling.
  */
 interface ClassifiedStyleSummaryProps {
   layer: MapLayerDefinition
@@ -677,7 +688,6 @@ interface ClassifiedStyleSummaryProps {
   isFillGeom: boolean
   onStyleChange: (updates: Partial<LayerStyle>) => void
   onOpacityChange: (v: number) => void
-  onEditClassification: () => void
   onResetToSingle: () => void
 }
 
@@ -687,30 +697,34 @@ function ClassifiedStyleSummary({
   isFillGeom,
   onStyleChange,
   onOpacityChange,
-  onEditClassification,
   onResetToSingle,
 }: ClassifiedStyleSummaryProps) {
   const t = useT()
   const { style } = layer
-  const isGraduated = style.renderType === 'graduated'
+  const deck = resolveDeckThematic(layer)
+  const restoredStyle = restoreDeckStyle(style)
+  const isGraduated = thematicMode(style) === 'graduated'
   const fillOpacity = style.fillOpacity ?? style.opacity
 
   // Build legend items
   const legendItems: { color: string; label: string }[] = []
   if (isGraduated && style.graduated) {
-    const { breaks = [], palette = [] } = style.graduated
+    const { breaks = [], palette = [] } = deck?.mode === 'graduated' ? deck : style.graduated
     for (let i = 0; i <= breaks.length; i++) {
       const color = palette[i] || palette[palette.length - 1] || '#9ca3af'
       const lo = i === 0 ? '−∞' : (breaks[i - 1]?.toFixed(2) ?? '?')
       const hi = i < breaks.length ? (breaks[i]?.toFixed(2) ?? '?') : '+∞'
       legendItems.push({ color, label: `${lo} – ${hi}` })
     }
-  } else if (style.renderType === 'categorized') {
+  } else if (thematicMode(style) === 'categorized') {
     // 优先读 store 里的 colors，若 Python RPC 未传 colors 则从 renderer cache 获取
-    const colors = style.categorized?.colors ?? getCategorizedCache(layer.id)
+    const colors = deck?.mode === 'categorized' ? deck.resolved : style.categorized?.colors ?? getCategorizedCache(layer.id)
     if (colors) {
       for (const [val, color] of Object.entries(colors)) {
         legendItems.push({ color, label: val })
+      }
+      if (legendItems.length && style.categorized) {
+        legendItems.push({ label: t.layers.otherCategories, color: style.categorized.otherColor ?? '#9ca3af' })
       }
     }
   }
@@ -721,6 +735,7 @@ function ClassifiedStyleSummary({
       <div className="flex items-center gap-1.5 text-2xs text-text-muted mt-0.5 mb-1">
         <BarChart3 className="w-3 h-3" />
         <span>{isGraduated ? t.layers.graduated : t.layers.categorized}</span>
+        {deck && <span>{t.layers.deckScatter}</span>}
         <span className="text-text-muted/40">·</span>
         <span className="truncate">
           {isGraduated ? style.graduated?.field : style.categorized?.field}
@@ -781,8 +796,7 @@ function ClassifiedStyleSummary({
 
       {/* Stroke width */}
       <StyleRow label={t.layers.width}>
-        <input
-          type="range"
+        <LayerStyleSlider
           min={0}
           max={isPointGeom ? 5 : 10}
           step={0.5}
@@ -790,7 +804,7 @@ function ClassifiedStyleSummary({
           onChange={(e) =>
             onStyleChange({ strokeWidth: parseFloat(e.target.value) })
           }
-          className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+          className="flex-1"
         />
         <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
           {style.strokeWidth.toFixed(1)}
@@ -800,14 +814,13 @@ function ClassifiedStyleSummary({
       {/* Point radius — point geometry only */}
       {isPointGeom && (
         <StyleRow label={t.layers.radius}>
-          <input
-            type="range"
+          <LayerStyleSlider
             min={1}
             max={30}
             step={0.5}
             value={style.radius ?? 5}
             onChange={(e) => onStyleChange({ radius: parseFloat(e.target.value) })}
-            className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+            className="flex-1"
           />
           <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
             {(style.radius ?? 5).toFixed(1)}
@@ -818,8 +831,7 @@ function ClassifiedStyleSummary({
       {/* Fill-opacity — polygon geometry only */}
       {isFillGeom && (
         <StyleRow label={t.layers.fillAlpha}>
-          <input
-            type="range"
+          <LayerStyleSlider
             min={0}
             max={1}
             step={0.05}
@@ -827,7 +839,7 @@ function ClassifiedStyleSummary({
             onChange={(e) =>
               onStyleChange({ fillOpacity: parseFloat(e.target.value) })
             }
-            className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+            className="flex-1"
           />
           <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
             {Math.round(fillOpacity * 100)}%
@@ -837,38 +849,36 @@ function ClassifiedStyleSummary({
 
       {/* Global opacity */}
       <StyleRow label={t.layers.opacity}>
-        <input
-          type="range"
+        <LayerStyleSlider
           min={0}
           max={1}
           step={0.05}
           value={style.opacity}
           onChange={(e) => onOpacityChange(parseFloat(e.target.value))}
-          className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+          className="flex-1"
         />
         <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
           {Math.round(style.opacity * 100)}%
         </span>
       </StyleRow>
 
-      {/* Action buttons */}
-      <div className="flex items-center gap-2 mt-2">
+      {restoredStyle && (
         <button
-          onClick={onEditClassification}
-          className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-2xs font-medium text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 rounded-lg transition-colors"
+          type="button"
+          className="text-2xs text-accent-primary hover:underline"
+          onClick={() => onStyleChange(restoredStyle)}
         >
-          <BarChart3 className="w-3 h-3" />
-          {t.layers.editClassification}
+          {t.layers.restorePreviousStyle}
         </button>
-        <button
-          onClick={onResetToSingle}
-          className="flex items-center justify-center gap-1 px-2 py-1.5 text-2xs text-text-muted hover:text-text-secondary bg-bg-secondary hover:bg-bg-hover rounded-lg transition-colors"
-          title={t.layers.switchToSingle}
-        >
-          <ArrowLeftRight className="w-3 h-3" />
-          {t.layers.single}
-        </button>
-      </div>
+      )}
+      <button
+        onClick={onResetToSingle}
+        className="mt-2 flex w-full items-center justify-center gap-1 px-2 py-1.5 text-2xs text-text-muted hover:text-text-secondary bg-bg-secondary hover:bg-bg-hover rounded-lg transition-colors"
+        title={t.layers.switchToSingle}
+      >
+        <ArrowLeftRight className="w-3 h-3" />
+        {t.layers.single}
+      </button>
     </div>
   )
 }
@@ -943,24 +953,25 @@ async function updateBackendTileRasterLayer(
     const response = await fetch(styleUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rasterStyle),
+      body: JSON.stringify({ ...rasterStyle, opacity: 1 }),
     })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const payload = await response.json()
     const revision = typeof payload?.style_revision === 'number' ? payload.style_revision : Date.now()
     url.searchParams.set('rev', String(revision))
+    const nextRasterStyle = { ...(payload?.style ?? rasterStyle), opacity: rasterStyle.opacity ?? layer.style.opacity }
     addLayer({
       ...layer,
       data: {
         ...layer.data,
         tileUrl: url.toString(),
-        rasterStyle: payload?.style ?? rasterStyle,
+        rasterStyle: nextRasterStyle,
         rerenderable: true,
       },
       style: {
         ...layer.style,
         opacity: rasterStyle.opacity ?? layer.style.opacity,
-        raster: payload?.style ?? rasterStyle,
+        raster: nextRasterStyle,
       },
     })
   } catch (err) {
@@ -1002,7 +1013,9 @@ function StylePanel({
 }: StylePanelProps) {
   const t = useT()
   const { style } = layer
+  const aggregation = style.renderType === 'deck-aggregation' ? style.deckAggregation : undefined
   const isRaster = style.renderType === 'raster'
+  const restoredStyle = restoreDeckStyle(style)
   const rasterStyle = style.raster ?? (layer.data.kind === 'raster' ? layer.data.rasterStyle : undefined) ?? {}
   const canRerenderRaster = layer.data.kind === 'raster' && !!layer.data.rerenderable
 
@@ -1016,9 +1029,36 @@ function StylePanel({
     <div className="space-y-1.5">
       {/* Header */}
       <div className="flex items-center gap-1.5 text-2xs text-text-muted mt-0.5 mb-1">
-        <Palette className="w-3 h-3" />
-        <span>{t.layers.style}</span>
+        {aggregation || style.renderType === 'deck-scatter'
+          ? <LayerIcon color={style.color} style={style} size={12} />
+          : <Palette className="w-3 h-3" />}
+        <span>{aggregation
+          ? t.layers.deckAggregation[aggregation.mode]
+          : style.renderType === 'deck-scatter' ? t.layers.deckScatter : t.layers.style}</span>
+        {restoredStyle && (
+          <button
+            type="button"
+            className="ml-auto text-accent-primary hover:underline"
+            onClick={() => onStyleChange(restoredStyle)}
+          >
+            {t.layers.restorePreviousStyle}
+          </button>
+        )}
       </div>
+
+      {aggregation && (
+        <div className="space-y-1 text-2xs text-text-muted">
+          <div className="flex flex-wrap gap-x-2">
+            <span>{t.layers.aggregationStatistic[aggregation.operation]}{aggregation.field && ` · ${aggregation.field}`}</span>
+            <span>{aggregation.mode === 'heatmap' ? `${aggregation.radiusPx} px` : `${aggregation.sizeM} m`}</span>
+          </div>
+          <div
+            className="h-2 rounded-full"
+            aria-label={t.layers.aggregationColorRange}
+            style={{ background: `linear-gradient(90deg, ${aggregation.palette.join(', ')})` }}
+          />
+        </div>
+      )}
 
       {(style.sizeVariable?.field || style.opacityVariable?.field || style.sortVariable?.field) && (
         <div className="flex flex-wrap gap-1 mb-2">
@@ -1047,7 +1087,7 @@ function StylePanel({
         />
       )}
 
-      {!isRaster && (
+      {!isRaster && !aggregation && (
         <StyleRow label={isFillLayer || isPointLayer ? t.layers.fill : t.layers.color}>
           <ColorSwatch
             color={style.color}
@@ -1075,10 +1115,9 @@ function StylePanel({
       )}
 
       {/* Stroke width (always unless raster) */}
-      {!isRaster && (
+      {!isRaster && !aggregation && (
         <StyleRow label={t.layers.width}>
-          <input
-            type="range"
+          <LayerStyleSlider
             min={0}
             max={isPointLayer ? 5 : 10}
             step={0.5}
@@ -1086,7 +1125,7 @@ function StylePanel({
             onChange={(e) =>
               onStyleChange({ strokeWidth: parseFloat(e.target.value) })
             }
-            className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+            className="flex-1"
           />
           <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
             {style.strokeWidth.toFixed(1)}
@@ -1097,14 +1136,13 @@ function StylePanel({
       {/* Point radius — circle only */}
       {isPointLayer && (
         <StyleRow label={t.layers.radius}>
-          <input
-            type="range"
+          <LayerStyleSlider
             min={1}
             max={30}
             step={0.5}
             value={style.radius ?? 5}
             onChange={(e) => onStyleChange({ radius: parseFloat(e.target.value) })}
-            className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+            className="flex-1"
           />
           <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
             {(style.radius ?? 5).toFixed(1)}
@@ -1123,8 +1161,7 @@ function StylePanel({
       {/* Fill-opacity — fills only (separate from layer opacity) */}
       {isFillLayer && (
         <StyleRow label={t.layers.fillAlpha}>
-          <input
-            type="range"
+          <LayerStyleSlider
             min={0}
             max={1}
             step={0.05}
@@ -1132,7 +1169,7 @@ function StylePanel({
             onChange={(e) =>
               onStyleChange({ fillOpacity: parseFloat(e.target.value) })
             }
-            className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+            className="flex-1"
           />
           <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
             {Math.round(fillOpacity * 100)}%
@@ -1142,14 +1179,13 @@ function StylePanel({
 
       {/* Global opacity (applies to everything) */}
       <StyleRow label={t.layers.opacity}>
-        <input
-          type="range"
+        <LayerStyleSlider
           min={0}
           max={1}
           step={0.05}
           value={style.opacity}
           onChange={(e) => onOpacityChange(parseFloat(e.target.value))}
-          className="flex-1 h-1 accent-accent-primary cursor-pointer min-w-0"
+          className="flex-1"
         />
         <span className="text-2xs text-text-muted w-10 text-right tabular-nums shrink-0">
           {Math.round(style.opacity * 100)}%
@@ -1333,15 +1369,13 @@ function RasterStyleEditor({
                 color={stop.color}
                 onChange={(color) => setStop(index, { color })}
               />
-              <input
-                type="range"
+              <LayerStyleSlider
                 min={0}
                 max={1}
                 step={0.05}
                 value={stop.opacity ?? 1}
                 disabled={disabled}
                 onChange={(e) => setStop(index, { opacity: clamp01(parseFloat(e.target.value)) })}
-                className="h-1 accent-accent-primary"
               />
               <button
                 disabled={disabled || stops.length <= 2}

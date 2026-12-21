@@ -1,3 +1,5 @@
+import { CloseButton } from '@/components/CloseButton'
+import { LayerStyleSlider } from './LayerStyleSlider'
 /**
  * GraduatedStylePanel — Classification rendering UI panel.
  *
@@ -13,9 +15,10 @@
  * the main layer list code. It is rendered as a modal/popover when the user
  * clicks the "Classification" button on a layer.
  */
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 import {
-  X,
   ChevronDown,
   Palette,
   BarChart3,
@@ -38,6 +41,11 @@ import type {
   SortVisualVariable,
 } from '@/services/geo'
 import { useMapStore } from '@/stores/mapStore'
+
+/** Soft liquid glass for the classification dialog (same tuning as the chat composer). */
+const CLASSIFICATION_OPTICS = { inner: 0.2, bevel: 0.35, reflection: 0.45, caustic: 0.3, rim: 0.25, fresnel: 0.7, shadowSoftness: 1.2 }
+/** Glass buttons inside the classification dialog (a touch more lift than the dialog itself). */
+const DIALOG_BUTTON_OPTICS = { inner: 0.25, bevel: 0.5, reflection: 0.55, caustic: 0.4 }
 
 // ─── Color Ramp Presets ─────────────────────────────────────────
 
@@ -477,50 +485,104 @@ export function GraduatedStylePanel({ layer, onClose }: GraduatedStylePanelProps
 
   const selectedRamp = COLOR_RAMPS.find((r) => r.id === selectedRampId) || COLOR_RAMPS[0]
 
-  return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="bg-bg-primary border-[0.5px] border-border/35 rounded-xl shadow-2xl w-[420px] max-h-[85vh] flex flex-col overflow-hidden animate-fade-in">
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    dialogRef.current?.focus()
+    return () => { previous?.focus?.() }
+  }, [])
+
+  // Cmd/Ctrl+Enter applies the classification and closes the dialog.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault()
+        handleApply()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleApply])
+
+  // Close on Escape while the dialog is mounted.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[10000] flex items-start justify-center overflow-y-auto bg-black/45 px-4 pb-6 pt-[6vh] backdrop-blur-md"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.layers.classificationRenderer}
+        tabIndex={-1}
+        data-glass-host=""
+        className="relative flex max-h-[calc(100vh-12vh)] w-[min(560px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary shadow-2xl outline-none animate-fade-in"
+      >
+        <GlassLayer material="tinted" swell={false} pull={false} optics={CLASSIFICATION_OPTICS} />
+
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b-[0.5px] border-border/20 shrink-0">
-          <div className="flex items-center gap-2">
-            <Palette className="w-4 h-4 text-accent-primary" />
-            <span className="text-sm font-semibold text-text-primary">{t.layers.classificationRenderer}</span>
+        <div className="relative flex items-start justify-between gap-3 px-5 pt-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Palette className="w-4 h-4 text-accent-primary" />
+              <h2 className="text-sm font-semibold text-text-primary">
+                {t.layers.classificationRenderer}
+              </h2>
+            </div>
+            <div className="mt-1 truncate text-2xs text-text-muted" title={layer.name}>
+              {layer.name}
+            </div>
           </div>
-          <button
+          <CloseButton
             onClick={onClose}
-            className="w-6 h-6 rounded flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            aria-label={t.common.close}
+          />
         </div>
 
-        {/* Mode tabs */}
-        <div className="flex border-b-[0.5px] border-border/20 shrink-0">
-          <button
-            onClick={() => setMode('graduated')}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-colors ${
-              mode === 'graduated'
-                ? 'text-accent-primary border-b-[0.5px] border-accent-primary/60 bg-accent-primary/5'
-                : 'text-text-muted hover:text-text-secondary'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            {t.layers.graduated}
-          </button>
-          <button
-            onClick={() => setMode('categorized')}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-colors ${
-              mode === 'categorized'
-                ? 'text-accent-primary border-b-[0.5px] border-accent-primary/60 bg-accent-primary/5'
-                : 'text-text-muted hover:text-text-secondary'
-            }`}
-          >
-            <Tag className="w-3.5 h-3.5" />
-            {t.layers.categorized}
-          </button>
+        {/* Mode tabs — segmented control */}
+        <div className="relative px-5 pb-2 pt-3">
+          <div className="flex gap-1 rounded-xl border border-border/50 bg-bg-primary/40 p-1">
+            <button
+              onClick={() => setMode('graduated')}
+              aria-pressed={mode === 'graduated'}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                mode === 'graduated'
+                  ? 'bg-accent-primary/15 text-accent-primary shadow-sm ring-1 ring-inset ring-accent-primary/30'
+                  : 'text-text-muted hover:bg-bg-hover/60 hover:text-text-secondary'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              {t.layers.graduated}
+            </button>
+            <button
+              onClick={() => setMode('categorized')}
+              aria-pressed={mode === 'categorized'}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                mode === 'categorized'
+                  ? 'bg-accent-primary/15 text-accent-primary shadow-sm ring-1 ring-inset ring-accent-primary/30'
+                  : 'text-text-muted hover:bg-bg-hover/60 hover:text-text-secondary'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+              {t.layers.categorized}
+            </button>
+          </div>
         </div>
 
         {/* Body */}
+        <div className="og-scroll relative flex-1 space-y-4 overflow-y-auto px-5 py-3">
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4" style={{ scrollbarWidth: 'thin' }}>
           {mode === 'graduated' ? (
             <GraduatedControls
@@ -587,14 +649,12 @@ export function GraduatedStylePanel({ layer, onClose }: GraduatedStylePanelProps
             {/* Stroke width */}
             <ControlRow label={t.layers.strokeWidth}>
               <div className="flex items-center gap-2 flex-1">
-                <input
-                  type="range"
+                <RangeSlider
                   min={0}
                   max={isPointGeom ? 5 : 10}
                   step={0.5}
                   value={strokeWidth}
-                  onChange={(e) => setStrokeWidth(parseFloat(e.target.value))}
-                  className="flex-1 h-1 accent-accent-primary cursor-pointer"
+                  onChange={setStrokeWidth}
                 />
                 <span className="text-xs text-text-primary font-mono w-8 text-right tabular-nums">
                   {strokeWidth.toFixed(1)}
@@ -606,14 +666,12 @@ export function GraduatedStylePanel({ layer, onClose }: GraduatedStylePanelProps
             {isPointGeom && (
               <ControlRow label={t.layers.pointRadius}>
                 <div className="flex items-center gap-2 flex-1">
-                  <input
-                    type="range"
+                  <RangeSlider
                     min={1}
                     max={30}
                     step={0.5}
                     value={radius}
-                    onChange={(e) => setRadius(parseFloat(e.target.value))}
-                    className="flex-1 h-1 accent-accent-primary cursor-pointer"
+                    onChange={setRadius}
                   />
                   <span className="text-xs text-text-primary font-mono w-8 text-right tabular-nums">
                     {radius.toFixed(1)}
@@ -626,14 +684,12 @@ export function GraduatedStylePanel({ layer, onClose }: GraduatedStylePanelProps
             {isFillGeom && (
               <ControlRow label={t.layers.fillOpacity}>
                 <div className="flex items-center gap-2 flex-1">
-                  <input
-                    type="range"
+                  <RangeSlider
                     min={0}
                     max={1}
                     step={0.05}
                     value={fillOpacity}
-                    onChange={(e) => setFillOpacity(parseFloat(e.target.value))}
-                    className="flex-1 h-1 accent-accent-primary cursor-pointer"
+                    onChange={setFillOpacity}
                   />
                   <span className="text-xs text-text-primary font-mono w-8 text-right tabular-nums">
                     {Math.round(fillOpacity * 100)}%
@@ -680,35 +736,40 @@ export function GraduatedStylePanel({ layer, onClose }: GraduatedStylePanelProps
             </div>
           </div>
         </div>
+        </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 py-3 border-t-[0.5px] border-border/20 shrink-0">
-          <button
+        <div className="relative flex shrink-0 items-center justify-between gap-2 border-t border-border/30 px-5 py-3">
+          <DialogGlassButton
+            tone="danger"
             onClick={handleReset}
-            className="px-3 py-1.5 text-xs text-text-muted hover:text-accent-danger transition-colors"
+            className="h-8 px-3 text-xs"
           >
             {t.layers.resetToSingleColor}
-          </button>
+          </DialogGlassButton>
           <div className="flex items-center gap-2">
-            <button
+            <DialogGlassButton
               onClick={onClose}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-secondary rounded-lg transition-colors"
+              className="h-8 px-4 text-xs"
             >
               {t.common.cancel}
-            </button>
-            <button
+            </DialogGlassButton>
+            <DialogGlassButton
+              tone="primary"
               onClick={handleApply}
-              className="px-4 py-1.5 text-xs font-medium text-white bg-accent-primary hover:bg-accent-primary/90 rounded-lg transition-colors flex items-center gap-1.5"
+              className="h-8 px-4 text-xs font-semibold"
             >
               <Check className="w-3.5 h-3.5" />
               {t.common.confirm}
-            </button>
+            </DialogGlassButton>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
+
 
 // ─── Graduated Controls ─────────────────────────────────────────
 
@@ -783,14 +844,12 @@ function GraduatedControls({
       {/* Classes */}
       <ControlRow label={t.classes}>
         <div className="flex items-center gap-2 flex-1">
-          <input
-            type="range"
+          <RangeSlider
             min={2}
             max={10}
             step={1}
             value={classes}
-            onChange={(e) => onClassesChange(parseInt(e.target.value))}
-            className="flex-1 h-1 accent-accent-primary cursor-pointer"
+            onChange={onClassesChange}
           />
           <span className="text-xs text-text-primary font-mono w-6 text-center tabular-nums">
             {classes}
@@ -921,14 +980,12 @@ function CategorizedControls({
       {/* Max categories */}
       <ControlRow label={t.maxCategories}>
         <div className="flex items-center gap-2 flex-1">
-          <input
-            type="range"
+          <RangeSlider
             min={2}
             max={20}
             step={1}
             value={maxCategories}
-            onChange={(e) => onMaxCategoriesChange(parseInt(e.target.value))}
-            className="flex-1 h-1 accent-accent-primary cursor-pointer"
+            onChange={onMaxCategoriesChange}
           />
           <span className="text-xs text-text-primary font-mono w-6 text-center tabular-nums">
             {maxCategories}
@@ -971,7 +1028,7 @@ function CategorizedControls({
           <div className="text-2xs text-text-muted font-semibold uppercase tracking-wider mb-2">
             {t.categorized} ({uniqueValues.length})
           </div>
-          <div className="space-y-0.5 max-h-48 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
+          <div className="og-scroll space-y-0.5 max-h-48 overflow-y-auto">
             {uniqueValues.map((val) => (
               <div key={val} className="flex items-center gap-2">
                 <label
@@ -1180,15 +1237,7 @@ function VariableEditor({
           </ControlRow>
           <ControlRow label={t.classes}>
             <div className="flex items-center gap-2 flex-1">
-              <input
-                type="range"
-                min={2}
-                max={12}
-                step={1}
-                value={draft.classes}
-                onChange={(e) => patch({ classes: parseInt(e.target.value) })}
-                className="flex-1 h-1 accent-accent-primary cursor-pointer"
-              />
+              <RangeSlider min={2} max={12} step={1} value={draft.classes} onChange={(v) => patch({ classes: v })} />
               <span className="text-xs text-text-primary font-mono w-6 text-center tabular-nums">
                 {draft.classes}
               </span>
@@ -1244,19 +1293,68 @@ function NumberControl({
   return (
     <label className="flex items-center gap-1.5 text-2xs text-text-muted">
       <span className="w-7">{label}</span>
-      <input
-        type="range"
+      <RangeSlider
         min={min}
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="min-w-0 flex-1 h-1 accent-accent-primary cursor-pointer"
+        onChange={onChange}
       />
       <span className="w-10 text-right text-text-secondary font-mono tabular-nums">
         {format(value)}{suffix}
       </span>
     </label>
+  )
+}
+
+function RangeSlider({
+  min,
+  max,
+  step,
+  value,
+  onChange,
+}: {
+  min: number
+  max: number
+  step: number
+  value: number
+  onChange: (value: number) => void
+}) {
+  return (
+    <LayerStyleSlider
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(parseFloat(e.target.value))}
+      className="flex-1"
+    />
+  )
+}
+
+type DialogGlassButtonTone = 'primary' | 'neutral' | 'danger'
+
+function DialogGlassButton({
+  tone = 'neutral',
+  className = '',
+  children,
+  ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: DialogGlassButtonTone }) {
+  const tones: Record<DialogGlassButtonTone, string> = {
+    primary: 'bg-accent-primary text-white',
+    neutral: 'bg-bg-tertiary text-text-secondary',
+    danger: 'bg-bg-tertiary text-accent-danger',
+  }
+  return (
+    <button
+      type="button"
+      data-glass-host=""
+      {...rest}
+      className={`relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full outline-none transition-opacity disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent-primary/40 ${tones[tone]} ${className}`}
+    >
+      <GlassLayer material="tinted" pull={false} optics={DIALOG_BUTTON_OPTICS} />
+      <span className="relative z-[1] inline-flex items-center gap-1.5">{children}</span>
+    </button>
   )
 }
 
@@ -1272,16 +1370,15 @@ function OrderButton({
   children: React.ReactNode
 }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
+    <DialogGlassButton
       onClick={onClick}
-      className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-bg-secondary text-text-secondary border-[0.5px] border-border/35 hover:text-text-primary hover:bg-bg-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+      disabled={disabled}
       title={label}
+      className="h-8 w-full gap-1 px-2 text-2xs"
     >
       {children}
       <span className="text-2xs">{label}</span>
-    </button>
+    </DialogGlassButton>
   )
 }
 

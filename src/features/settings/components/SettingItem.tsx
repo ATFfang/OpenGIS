@@ -72,7 +72,7 @@ export function SettingInput({
         className={`
           w-full h-[30px] px-2.5 text-sm
           bg-bg-tertiary text-text-primary
-          border border-border rounded
+          border border-[color:var(--settings-line)] rounded
           outline-none
           focus:border-accent-primary
           placeholder:text-text-muted
@@ -128,7 +128,7 @@ export function SettingNumber({ id, value, onChange, min, max, step = 1 }: Setti
       className="
         w-[120px] h-[30px] px-2.5 text-sm
         bg-bg-tertiary text-text-primary
-        border border-border rounded
+        border border-[color:var(--settings-line)] rounded
         outline-none
         focus:border-accent-primary
         transition-colors
@@ -159,7 +159,7 @@ export function SettingSelect({ id, value, onChange, options, className = '' }: 
       className={`
         h-[30px] px-2 pr-7 text-sm
         bg-bg-tertiary text-text-primary
-        border border-border rounded
+        border border-[color:var(--settings-line)] rounded
         outline-none cursor-pointer
         focus:border-accent-primary
         transition-colors
@@ -210,7 +210,7 @@ export function SettingCheckbox({ id, checked, onChange, label, disabled = false
         <div
           className="
             w-[18px] h-[18px] rounded-[3px]
-            border border-border
+            border border-[color:var(--settings-line)]
             bg-bg-tertiary
             peer-checked:bg-accent-primary peer-checked:border-accent-primary
             peer-focus-visible:ring-2 peer-focus-visible:ring-accent-primary/30
@@ -325,7 +325,7 @@ export function SettingTextArea({
       className="
         w-full max-w-[500px] px-2.5 py-2 text-sm
         bg-bg-tertiary text-text-primary
-        border border-border rounded
+        border border-[color:var(--settings-line)] rounded
         outline-none resize-y
         focus:border-accent-primary
         placeholder:text-text-muted
@@ -350,7 +350,7 @@ export function SettingSection({ title, children }: SettingSectionProps) {
       <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider mb-1 px-1">
         {title}
       </h3>
-      <div className="border-t border-border">
+      <div className="border-t border-[color:var(--settings-line)]">
         {children}
       </div>
     </div>

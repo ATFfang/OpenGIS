@@ -1,4 +1,4 @@
-import { type RefObject } from 'react'
+import { type RefObject, useRef } from 'react'
 import { History, Plus, Search } from 'lucide-react'
 import { useChatStore } from '@/stores/chatStore'
 import { useT } from '@/i18n'
@@ -7,7 +7,6 @@ import appIconImg from '../../../../resources/icons/app-icon.png'
 import { ConversationListDropdown } from './ConversationListDropdown'
 
 interface ChatHeaderProps {
-  variant: 'default' | 'floating'
   hasTask: boolean
   isStreaming: boolean
   conversation: { id: string; title: string; messages: ChatMessage[]; updatedAt: number } | null
@@ -15,7 +14,7 @@ interface ChatHeaderProps {
   activeConversationId: string | null
   isEditingTitle: boolean
   editingTitle: string
-  titleInputRef: RefObject<HTMLInputElement>
+  titleInputRef: RefObject<HTMLInputElement | null>
   searchOpen: boolean
   showConversationList: boolean
   onEditingTitleChange: (value: boolean) => void
@@ -27,7 +26,6 @@ interface ChatHeaderProps {
 }
 
 export function ChatHeader({
-  variant,
   hasTask,
   isStreaming,
   conversation,
@@ -45,6 +43,7 @@ export function ChatHeader({
   onCreateConversation,
   onFocusSearch,
 }: ChatHeaderProps) {
+  const historyAnchor = useRef<HTMLDivElement>(null)
   const t = useT()
 
   const finishRename = () => {
@@ -56,9 +55,7 @@ export function ChatHeader({
   }
 
   return (
-    <header className={`app-region-drag shrink-0 bg-[var(--chat-header-bg)] backdrop-blur-sm relative z-50 ${
-      variant === 'floating' ? 'rounded-t-2xl' : 'border-b border-border'
-    }`}>
+    <header className="app-region-drag relative z-50 shrink-0">
       <div className="flex h-11 items-center justify-between gap-2 px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="relative shrink-0">
@@ -66,7 +63,7 @@ export function ChatHeader({
               <img src={appIconImg} alt="OpenGIS" className="w-7 h-7 object-contain" />
             </div>
             {isStreaming && (
-              <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent-success ring-2 ring-[var(--chat-header-bg)] animate-pulse" />
+              <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent-success ring-2 ring-bg-secondary animate-pulse" />
             )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -92,7 +89,7 @@ export function ChatHeader({
               </form>
             ) : (
               <span
-                className="app-region-no-drag block max-w-full truncate whitespace-nowrap text-[13px] font-semibold text-text-primary leading-tight cursor-pointer hover:text-accent-primary transition-colors"
+                className="app-region-no-drag block max-w-full truncate whitespace-nowrap text-[13px] font-semibold text-[color:var(--text-primary)] leading-tight cursor-pointer hover:text-accent-primary"
                 onDoubleClick={() => {
                   if (hasTask && conversation) {
                     onEditingTitleTextChange(conversation.title || t.chat.newConversation)
@@ -113,18 +110,21 @@ export function ChatHeader({
             </span>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {conversations.length > 1 && (
-            <div className="relative">
+        <div className="app-region-no-drag flex shrink-0 items-center gap-1">
+          {conversations.length > 0 && (
+            <div ref={historyAnchor} className="relative">
               <button
+                type="button"
                 onClick={() => onShowConversationListChange(!showConversationList)}
                 className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-hover rounded-lg transition-all duration-150"
                 title={t.chat.conversationHistory}
+                aria-expanded={showConversationList}
               >
                 <History className="w-4 h-4" />
               </button>
               {showConversationList && (
                 <ConversationListDropdown
+                  anchorRef={historyAnchor}
                   conversations={conversations}
                   activeId={activeConversationId}
                   onSelect={(id) => {

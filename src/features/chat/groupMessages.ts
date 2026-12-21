@@ -12,7 +12,7 @@
  * 纯函数，无副作用，单元可测。
  */
 
-import type { ChatMessage } from '@/types/chat'
+import type { ChatMessage, MessagePart } from '@/types/chat'
 
 export type MessageRole = 'user' | 'assistant' | 'system'
 
@@ -26,6 +26,49 @@ export function roleOf(msg: ChatMessage): MessageRole {
   return 'assistant'
 }
 
+export function splitToolHistory(items: ChatMessage[], live = false) {
+  const before: ChatMessage[] = []
+  const tools: ChatMessage[] = []
+  const after: ChatMessage[] = []
+  const active: ChatMessage[] = []
+  let reachedTools = false
+
+  for (const message of items) {
+    const parts = message.parts ?? []
+    if (!parts.some(isToolHistoryPart)) {
+      (reachedTools ? after : before).push(message)
+      continue
+    }
+    const opening: MessagePart[] = []
+    const history: MessagePart[] = []
+    const running: MessagePart[] = []
+    const trailing: MessagePart[] = []
+    for (const part of parts) {
+      if (isToolHistoryPart(part)) {
+        reachedTools = true
+        if (live && isRunningToolPart(part)) running.push(part)
+        else history.push(part)
+      } else {
+        (reachedTools ? trailing : opening).push(part)
+      }
+    }
+    if (opening.length) before.push({ ...message, parts: opening })
+    if (history.length) tools.push(history.length === parts.length ? message : { ...message, parts: history })
+    if (running.length) active.push(running.length === parts.length ? message : { ...message, parts: running })
+    if (trailing.length) after.push({ ...message, parts: trailing })
+  }
+  return { before, tools, after, active }
+}
+
+export function isRunningToolPart(part: MessagePart): boolean {
+  return (part.type === 'tool' || part.type === 'code')
+    && (part.status === 'running' || part.status === 'streaming')
+}
+
+function isToolHistoryPart(part: MessagePart): boolean {
+  return part.type === 'tool' || part.type === 'code' || part.type === 'tool_output'
+}
+
 export function groupMessages(messages: ChatMessage[]): MessageGroupData[] {
   const groups: MessageGroupData[] = []
   for (const msg of messages) {
@@ -36,6 +79,24 @@ export function groupMessages(messages: ChatMessage[]): MessageGroupData[] {
       last.items.push(msg)
     } else {
       groups.push({ role, items: [msg] })
+    }
+  }
+  for (const group of groups) {
+    if (group.role !== 'assistant') continue
+    // Older sessions combined all model replies under this single part ID.
+    // Show that saved answer after the tools from the same run.
+    for (const message of [...group.items]) {
+      const runId = message.runId
+      if (!runId || !message.parts?.some((part) => part.id === `${runId}:text:final`)) continue
+      const answerIndex = group.items.indexOf(message)
+      let lastToolIndex = group.items.length - 1
+      for (; lastToolIndex > answerIndex; lastToolIndex--) {
+        const item = group.items[lastToolIndex]
+        if (item.runId === runId && (item.say === 'tool' || item.say === 'code' || item.say === 'code_result')) break
+      }
+      if (lastToolIndex <= answerIndex) continue
+      group.items.splice(answerIndex, 1)
+      group.items.splice(lastToolIndex, 0, message)
     }
   }
   return groups

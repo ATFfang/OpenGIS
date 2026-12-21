@@ -1,3 +1,4 @@
+import { loadRasterPath } from '@/services/geo/rasterLoader';
 import type { RpcHandler } from '../../registry';
 import { RpcError } from '../../errors';
 import { notImplemented, parseParams } from '../_util';
@@ -81,60 +82,26 @@ export const rasterHandlers: Record<string, RpcHandler> = {
       'rpc.ui.map.add_raster_from_file',
     );
 
-    const api = (globalThis as any).window?.electronAPI;
-    if (!api?.readFileAsBuffer) {
-      throw RpcError.internal(
-        'add_raster_from_file: electronAPI.readFileAsBuffer is unavailable (not running in Electron renderer)',
-        { method: 'rpc.ui.map.add_raster_from_file' },
-      );
-    }
-
-    let buffer: ArrayBuffer;
-    try {
-      const result = await api.readFileAsBuffer(parsed.path);
-      // preload 可能返回 `{ success, buffer }` 或 `{ ok, buffer }`；
-      // API.md §1.1 写 `{ ok, buffer? | error? }`，但历史代码用 success。
-      // 两者都兼容。
-      const ok = result?.ok ?? result?.success ?? false;
-      if (!ok || !result.buffer) {
-        throw new Error(result?.error || 'readFileAsBuffer returned no buffer');
-      }
-      buffer =
-        result.buffer instanceof ArrayBuffer
-          ? result.buffer
-          : new Uint8Array(result.buffer).buffer;
-    } catch (err) {
-      throw RpcError.invalidParams(
-        `add_raster_from_file: failed to read '${parsed.path}': ${(err as Error).message}`,
-        { method: 'rpc.ui.map.add_raster_from_file', path: parsed.path },
-      );
-    }
-
     const fileName = parsed.path.split(/[\\/]/).pop() ?? 'raster.tif';
     const displayName = parsed.name ?? basenameWithoutExt(parsed.path);
-
-    let raster: ParsedRasterData;
+    const style: RasterStyleSettings = parsed.raster && typeof parsed.raster === 'object' ? parsed.raster : {};
+    const opacity = parsed.opacity ?? style.opacity ?? 1;
+    let loaded: Awaited<ReturnType<typeof loadRasterPath>>;
     try {
-      raster = await parseGeoTIFF(buffer, fileName, {
-        sourcePath: parsed.path,
-        rasterStyle: {
-          ...(parsed.raster && typeof parsed.raster === 'object' ? parsed.raster : {}),
-          opacity: parsed.opacity ?? (parsed.raster as RasterStyleSettings | undefined)?.opacity ?? 1,
-        },
-      });
+      loaded = await loadRasterPath(parsed.path, { ...style, opacity }, parsed.render_mode);
     } catch (err) {
       throw RpcError.invalidParams(
-        `add_raster_from_file: failed to parse GeoTIFF '${parsed.path}': ${(err as Error).message}`,
+        `add_raster_from_file: failed to load '${parsed.path}': ${(err as Error).message}`,
         { method: 'rpc.ui.map.add_raster_from_file', path: parsed.path },
       );
     }
-
+    const raster = loaded.data;
     const layerId = parsed.layer_id ?? `raster_${uuidv4()}`;
     const meta: DataSourceMeta = {
       fileName,
-      extension: '.tif',
+      extension: fileName.match(/\.[^.]+$/)?.[0]?.toLowerCase() ?? '',
       sourceType: 'geotiff',
-      fileSize: buffer.byteLength,
+      fileSize: loaded.size,
       filePath: parsed.path,
     };
     const definition: MapLayerDefinition = {
@@ -145,7 +112,7 @@ export const rasterHandlers: Record<string, RpcHandler> = {
       style: {
         renderType: 'raster',
         color: '#000',
-        opacity: parsed.opacity ?? 1,
+        opacity,
         strokeColor: '#000',
         strokeWidth: 0,
         raster: raster.rasterStyle,
@@ -160,6 +127,8 @@ export const rasterHandlers: Record<string, RpcHandler> = {
       layer_id: layerId,
       name: displayName,
       bbox: bboxToTuple(raster.bbox),
+      render_mode: raster.source === 'tile-xyz' ? 'tiles' : 'frontend',
+      raster_id: raster.rasterId ?? null,
       width: raster.width,
       height: raster.height,
       band_count: raster.bandCount,
@@ -438,7 +407,7 @@ async function updateBackendTileRasterStyle(
   const response = await fetch(styleUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(nextRasterStyle),
+    body: JSON.stringify({ ...nextRasterStyle, opacity: 1 }),
   });
   if (!response.ok) {
     throw RpcError.internal(
@@ -449,19 +418,20 @@ async function updateBackendTileRasterStyle(
   const payload = await response.json();
   const revision = typeof payload?.style_revision === 'number' ? payload.style_revision : Date.now();
   const nextTileUrl = withTileRevision(layer.data.tileUrl, revision);
+  const rasterStyle = { ...(payload?.style ?? nextRasterStyle), opacity: nextRasterStyle.opacity ?? layer.style.opacity };
   const nextLayer: MapLayerDefinition = {
     ...layer,
     data: {
       ...layer.data,
       tileUrl: nextTileUrl,
-      rasterStyle: payload?.style ?? nextRasterStyle,
+      rasterStyle,
       bandStats: rasterBandStats(payload?.info) ?? layer.data.bandStats,
       rerenderable: true,
     },
     style: {
       ...layer.style,
       opacity: nextRasterStyle.opacity ?? layer.style.opacity,
-      raster: payload?.style ?? nextRasterStyle,
+      raster: rasterStyle,
     },
   };
   useMapStore.getState().addLayer(nextLayer);

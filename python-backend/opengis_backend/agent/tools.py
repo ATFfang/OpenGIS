@@ -20,7 +20,7 @@ from opengis_backend.agent.execution.tool_packs import visible_agent_tools
 
 logger = logging.getLogger(__name__)
 
-AGENT_FORBIDDEN_TOOL_NAMES = {"set_basemap"}
+AGENT_FORBIDDEN_TOOL_NAMES = {"set_basemap", "debug_agent_context", "bash"}
 
 
 def filter_agent_tools(

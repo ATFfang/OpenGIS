@@ -1,0 +1,1924 @@
+{
+  "schemaVersion": "opengis.agent-bench.snapshot.v1",
+  "capturedAt": "2026-12-18T10:07:46+0800",
+  "gitHead": "e08906feb73d479f91a1849edc4a3f990a78c5a0",
+  "gitStatusCount": 146,
+  "note": "Baseline handoff working tree at T1 start; includes uncommitted Pi migration. Concurrent development by other tasks may continue after capture.",
+  "files": [
+    {
+      "path": ".nvmrc",
+      "sha256": "68ca3fba3b7e864770cb61aeb306d4bd4354b68ab4dd38450860c5d823e42a53",
+      "bytes": 3
+    },
+    {
+      "path": "docs/adding-a-new-tool.md",
+      "sha256": "c87a35b54de53637ffc4a350672818c1bbd3974552a5ba4d3341669d45d420fc",
+      "bytes": 3655
+    },
+    {
+      "path": "docs/agent-tool-layering.md",
+      "sha256": "ae312b0d14fdfe8b942f9fe8e09de7d38e0762f69305bf052d50c690421eb1e5",
+      "bytes": 2932
+    },
+    {
+      "path": "docs/message-compaction-architecture.md",
+      "sha256": "db5f0b9fc822cc7f5f9d94500683a4957b09bfd18c71a005ae8838aaaa6bc1fc",
+      "bytes": 17702
+    },
+    {
+      "path": "docs/opengis-agent-loop-termination-report.md",
+      "sha256": "1610af4dc881d4088227ab6acbd24d9951cc177bd535bcf95cfd857388c1b195",
+      "bytes": 28957
+    },
+    {
+      "path": "docs/pi-runtime-development-plan.md",
+      "sha256": "311aba1209c5dc7f0e4f7e61617ceac673e345e142c6296c18a412bc17acfbe7",
+      "bytes": 43386
+    },
+    {
+      "path": "docs/prompt-cache-stable-prefix-architecture.md",
+      "sha256": "b0dce069e7e99bdebc11dc682dc24fa23416fdc90876bbb621d3578bf78cacdc",
+      "bytes": 31594
+    },
+    {
+      "path": "electron/agent/compaction.ts",
+      "sha256": "421e0b9b31e7eaef3d69f71847cb8ad158f6f938c57cc0be4accdf0054ee7328",
+      "bytes": 3390
+    },
+    {
+      "path": "electron/agent/mapChannel.ts",
+      "sha256": "ddbbf04e64501877aa09e4e066d96275e1deb5062e176855397a9c5954b7b272",
+      "bytes": 3696
+    },
+    {
+      "path": "electron/agent/package.json",
+      "sha256": "89c47db7851f89caec72da4f215ebc21cf1e294aeef3b45d2583562d846ab035",
+      "bytes": 33
+    },
+    {
+      "path": "electron/agent/pi.ts",
+      "sha256": "e357618e74a988dbf226a3324ca27b2ded93e54b0ab1e577981a20c2df394253",
+      "bytes": 11696
+    },
+    {
+      "path": "electron/ipc/fileHandlers.ts",
+      "sha256": "ee9d53eb5c9e3f4977da28724d0c4d29187cc527ffa41cb31bd18eb7dfce59d4",
+      "bytes": 18268
+    },
+    {
+      "path": "electron/ipc/pythonManager.ts",
+      "sha256": "4db3d17ded4e1c5543b220cd26f51b90c629348899e5c36624bf1815eb549ea2",
+      "bytes": 18416
+    },
+    {
+      "path": "electron/ipc/pythonSetup.ts",
+      "sha256": "464c09ea326c0cce64544b446a738fa8b5ce0a8edb3bd27564eb9137b4762b3f",
+      "bytes": 22669
+    },
+    {
+      "path": "electron/ipc/settingsHandlers.ts",
+      "sha256": "82a30c3dc035ce32a5d498a453b70a052dcbad92fc9f11685f246aa587ca4bca",
+      "bytes": 6965
+    },
+    {
+      "path": "electron/logger.ts",
+      "sha256": "646c695816fc373687900e746ebb48176077dbc65ac5417fecd88943c8b194c6",
+      "bytes": 5317
+    },
+    {
+      "path": "electron/main.ts",
+      "sha256": "78a5565bcc7fdb759e1ebb7dece769a06a6e787d4f29761b00859ab9fbc338a8",
+      "bytes": 20073
+    },
+    {
+      "path": "electron/menu.ts",
+      "sha256": "dc5babbcc9155073ed1bbaf0a1fbde0501dc63ac166cd8ad8890df2cf1daf9d1",
+      "bytes": 3020
+    },
+    {
+      "path": "electron/preload.ts",
+      "sha256": "635713530796ae051bdcce0fcfb8dee0cfc34860538bdcf316b4191acaa708b3",
+      "bytes": 4991
+    },
+    {
+      "path": "electron-builder.yml",
+      "sha256": "4b8bb7d40468405840de3494f0592e80c5c5d49a0ade0050248363830a5047b5",
+      "bytes": 1484
+    },
+    {
+      "path": "electron.vite.config.ts",
+      "sha256": "8b27385c057864c260ac926091c5d06793ab32e38a6c58a36786edef36821c73",
+      "bytes": 3666
+    },
+    {
+      "path": "index.html",
+      "sha256": "96bb4b24c661c704267db3edc6b86188d936fad5ea33dbf63ad77b6ed1efd193",
+      "bytes": 1906
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "990922074f6894dbe618fc1f404974dc30983fb3e64aed5070f7aa4c237d4eea",
+      "bytes": 518844
+    },
+    {
+      "path": "package.json",
+      "sha256": "3687c8a53edebe1dc2b66f701b69202931913b1399a826e209d7f3a671f80112",
+      "bytes": 2924
+    },
+    {
+      "path": "python-backend/opengis_backend/__init__.py",
+      "sha256": "54e05f59a67e87c386504c9e85a4b54b3e890a23877780e9499c0402913c13a9",
+      "bytes": 97
+    },
+    {
+      "path": "python-backend/opengis_backend/__main__.py",
+      "sha256": "29ebd144b516cccc969926b127c0fa03bbfe36f7090efdd5ed806bb4cc29660c",
+      "bytes": 3109
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/__init__.py",
+      "sha256": "b2123e94b0d9e7c21735792f0fb6930c9c7644a5a7f8ca92995e5821d4af5ac1",
+      "bytes": 28
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/agent_factory.py",
+      "sha256": "904a078202e0176f59fff47e47ff7f575736ef0f6879ed3df0b6944be96e2a40",
+      "bytes": 3138
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/__init__.py",
+      "sha256": "0f3e73b0bd34b3bac0ce0b34e0c37924ede22940994294a929d73b24133286f4",
+      "bytes": 55
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/context_manager.py",
+      "sha256": "aefb80d5b61223fd218ab2605a3e3e6a2a0cf90bdf4394395561c55a422c31fd",
+      "bytes": 32212
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/context_persistence.py",
+      "sha256": "a954a03be196e10eb298eeccbcb551890139ef294f4ad17c7ac65fc3975aeb30",
+      "bytes": 3172
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/context_projector.py",
+      "sha256": "c855f8e919af176fcc31ff4c9b6b0101f7a56153e04513cb685c56c51135f959",
+      "bytes": 3862
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/context_store.py",
+      "sha256": "8a7a63eedb70ec21bc3e6f4ffc49fc08a78aecebb9f82014c608ff9df7cd0339",
+      "bytes": 2808
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/failure_memory.py",
+      "sha256": "307b21643b3dd95979429cbb3ecbc59bb62b68181f670dfc49c403b6db4e4e52",
+      "bytes": 11071
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/knowledge_extractor.py",
+      "sha256": "1be7ab1a67bb41b883ee22405069f0fab56aeca84624f45233e8e47563036102",
+      "bytes": 11901
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/observation.py",
+      "sha256": "e20b555fd07044b9b548ec1c28daa78901838941db70dd4eaf39e1390efde03d",
+      "bytes": 5124
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/pending_intent.py",
+      "sha256": "f1ac925104641bd6b3f75e2a3a9c34d1e9e5fbb540fb114ec03a93c88883fc99",
+      "bytes": 914
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/provider_projector.py",
+      "sha256": "4761f885805e9266690180a83ae7ad517db4182004cb2544444f1af65569e207",
+      "bytes": 20720
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/provider_request.py",
+      "sha256": "038703ee8e8c36258e4cec9ffaeca03399178a851a75ac9923f11f7b4ea785e0",
+      "bytes": 9358
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/request_budget.py",
+      "sha256": "1dd1880c859005744df32481952bf3d2512e8fd526f87d92c139438f0f22b998",
+      "bytes": 10691
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/token_utils.py",
+      "sha256": "aac94d723e11694d2b036109c935e1f15a5d36558c64b6e1aeec0399b6f895c5",
+      "bytes": 1724
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/context/working_state.py",
+      "sha256": "5f3f484ca82345c63f96c4544f744dcad35c448ddf6b51afb7fb34c23823ca65",
+      "bytes": 7956
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/engine.py",
+      "sha256": "244b02f1b5194a4867b4ae1806ffe2fcc1de22d3d91258a5449671411b2b0dc7",
+      "bytes": 1232
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/__init__.py",
+      "sha256": "6fc57c6fe7f2d9231bc328930578a31feb534f68d7167bce40f78c2ca0167f6d",
+      "bytes": 39
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/auto_install.py",
+      "sha256": "b50878c70dd896b791840367e4f0f101ab6efad026532cbd51a0ea556df791a5",
+      "bytes": 11364
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/code_validation.py",
+      "sha256": "e2bf0a069a68a53b01f241b5209d88e989bfc39c27d6ebf50320ec42f914013b",
+      "bytes": 3702
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/executor.py",
+      "sha256": "09d73be42d388f1b1846d555b31c1ddc8e5c317ad2fd9ed1fe43451339648363",
+      "bytes": 29111
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/executor_factory.py",
+      "sha256": "0668c9b2c111ccb35a1eb7656447ab0a5c4649fed9628a1bace95211942e392a",
+      "bytes": 4702
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/python_execution.py",
+      "sha256": "a322694ef0350dd1e15d880708bf81ae971d5cec1a856bb16c2a8914920a9d59",
+      "bytes": 10565
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/session_pool.py",
+      "sha256": "46aed5d3f3d67af555e18441e322ef6453e67db05d4c632dcc57c6ed3e2c8327",
+      "bytes": 13721
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/subprocess_runner.py",
+      "sha256": "0ac100a96828b7e126a0906f24fd6c2b453d017557aeb87e1d828696d042f024",
+      "bytes": 22805
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_arguments.py",
+      "sha256": "d322b4b0ff9952b2c54508ce88dd3a6131fbef8d94f6d771bdc95409b0de845d",
+      "bytes": 10721
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_helpers.py",
+      "sha256": "cdc5331ba8376d8ddd9bc18bf0c7be03f16e7469660ca18e768b0ba1ae194af0",
+      "bytes": 2417
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_output.py",
+      "sha256": "918bb4fcf1c25ac2fdcc6b2111407e9a78d45e6152c254732986694374d0aafe",
+      "bytes": 4716
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_packs.py",
+      "sha256": "226a1fdc5a528be36b88760273255beca5163bb575a826a9dc58afa760576191",
+      "bytes": 8296
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_result.py",
+      "sha256": "bbe2d0882390d3864e18d1582183d47ef1d9be5ac87bea8436b3d9536af9de62",
+      "bytes": 630
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_runtime.py",
+      "sha256": "81f78bcdf53344ca6f2002f5fcb745d3469878dcb0d6da44bb5444fd58479255",
+      "bytes": 14447
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/execution/tool_schemas.py",
+      "sha256": "1e0ace9613e64e93aa01583b18bec7a34f338d67da43c090bd7c790393b88d8b",
+      "bytes": 3123
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/factory_common.py",
+      "sha256": "779b52aeb6fa80dd55782bb3d2825854aa439687621e8ea0b500f65e73d37e6e",
+      "bytes": 9541
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/governance/__init__.py",
+      "sha256": "2af8ad826294eb8dc98b5300452d2459cd33b5e1df8ffef9df089f725ab0ae88",
+      "bytes": 56
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/governance/permission.py",
+      "sha256": "88569d4c05b0c66185f23ea3d89184308da4cce41193bb634f45db4206f21b67",
+      "bytes": 11777
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/governance/permission_store.py",
+      "sha256": "c2ac7bb75d2a0c3627d3be8b5bad0ff2a05294bbb27e919586e49cd3077c6691",
+      "bytes": 7182
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/governance/profile.py",
+      "sha256": "b0f0dd39493280e9f4c2c1de835198662ad124da9e39e60fbdb2e87f8de84070",
+      "bytes": 7437
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/llm.py",
+      "sha256": "f2ab8e420acfb033fd92dafd1fc9ed64aaa1f7d8b2fbfbabcafb81a41fe00bb5",
+      "bytes": 259
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/loop/__init__.py",
+      "sha256": "9d52070ed51a4d5df6cc20bb3afd5a75a7e8e9ee269de4ad53a8ee5acab13a61",
+      "bytes": 43
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/loop/types.py",
+      "sha256": "a204021cf60396e2e687e71b5ea7e1c0f62ea13e9968f8f48d5aaa96dca67563",
+      "bytes": 1000
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/open_gis_agent.py",
+      "sha256": "ba04d127366ad3ee74863c3d076b5082b4a502a8016779bc43930d6fc3d17b0c",
+      "bytes": 13574
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/pi_bridge.py",
+      "sha256": "071cdf2180adc11f38169869acd22283c62b3662f9786212224f8a46ec0aede5",
+      "bytes": 9610
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/prompts.py",
+      "sha256": "0f6d6b76dcdb25bcb003347d3e190916b6308bd48fc651cf26ea69d6e044265e",
+      "bytes": 10506
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/session/__init__.py",
+      "sha256": "ebd029e7313e543cb352d9dc3edb43d08d4b336342a1abaa7d1186d35c0ceadf",
+      "bytes": 57
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/session/queue.py",
+      "sha256": "d87c249c10291c3ba61b89afa6654a03c0f691e38cbb79e78052163619e4f433",
+      "bytes": 7653
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/session/run_session.py",
+      "sha256": "28b1b9655ee7f8ce6c7500be392e7b00b3fd699248cceb04ef4e44090fb35014",
+      "bytes": 2391
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/session/session.py",
+      "sha256": "21371e0f69cf79b9e461a577f0dc054048a50bd1735630e326e59c98f166b6b2",
+      "bytes": 17288
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/session/session_coordinator.py",
+      "sha256": "3bf7780bfb56d07ae1bb984c0c7f038a5cbddeb24791414395697b2467d4c836",
+      "bytes": 2298
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/__init__.py",
+      "sha256": "4ac3278ecd20e2b585d4526332fb0f5ef847aaa71f02414616139d99b9e02cdb",
+      "bytes": 58
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/artifacts.py",
+      "sha256": "da4d77e725e05fdebec0ac57cd06e405d3fa9a9a7e7a07a5c2f6434eb6857447",
+      "bytes": 7981
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/event_log.py",
+      "sha256": "9ee79a379492b426ddbf43d562448c6a898c9d07349a447d65346bb2a8624fbc",
+      "bytes": 7149
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/events.py",
+      "sha256": "eda591d05c2c6dad20101c64d7a646ffdefc292a6826860f6e8a978a9f4ea065",
+      "bytes": 3210
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/run_callbacks.py",
+      "sha256": "c5fc2fff64796ade9111959e81fe5a99512ad7c6fe5ac9d987b4f378b80b7e38",
+      "bytes": 13343
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/runner.py",
+      "sha256": "edae32ab7a83732a31b9b2d06b3464b1c81f705150834fa1f467a6c43fdaf2fc",
+      "bytes": 8015
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/script_archive.py",
+      "sha256": "36ffc178bfa49c2ec85377d8b326114013d3c89eaac7b98703772f483abe6205",
+      "bytes": 7659
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/telemetry/step_recorder.py",
+      "sha256": "7ce374485420eb297cbc2bd1321244c55af9c3e2dd483d41db19ca7c6f29935b",
+      "bytes": 6442
+    },
+    {
+      "path": "python-backend/opengis_backend/agent/tools.py",
+      "sha256": "1903de8774b16e5182866ae2ccedff3692ceeea6bcc3952d0ed8082a665b4bf0",
+      "bytes": 3044
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/__init__.py",
+      "sha256": "b003e70e2903ae7de76aeb2514912ec8dd2b64a884f39d2a6c874927d218009f",
+      "bytes": 61
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/datasource/__init__.py",
+      "sha256": "b4fb73a714e7cc023ab041a664e1b6cc6c0400c52f412e20ee1d0d7477be0894",
+      "bytes": 169
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/datasource/catalog.json",
+      "sha256": "216091197617ef9526a597c1486565ad241da08545951e7177cd8ca23b4d6e59",
+      "bytes": 13572
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/datasource/tools.py",
+      "sha256": "cc68ed7d8cb363b7db650c5fe256c7d4fc8b3a2ee0a100716fb4f7c490771ac2",
+      "bytes": 10629
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/gis/__init__.py",
+      "sha256": "7a5883884c436ab4dce684ec51abe937a0e011a2d335c1409879e8ffb9894f2a",
+      "bytes": 76
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/gis/loader.py",
+      "sha256": "3bf5b60e6ac64cc26ea33205103df22cc60f7129e16d22d86682ae366059e063",
+      "bytes": 7151
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/gis/raster_service.py",
+      "sha256": "5d6534fcf3eaeac7be7c2957423312f5e3c1139a469bdae98873c206f94a49e3",
+      "bytes": 19452
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/osm/__init__.py",
+      "sha256": "cf46fd45cfd8366e1872bbae1a912abcab18a1e4009a114f77f0321738f5d38c",
+      "bytes": 157
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/osm/overpass.py",
+      "sha256": "cea754910dab5e1c1083c3940b9a598bf2800ae0881152f886128e5e08252aa1",
+      "bytes": 7996
+    },
+    {
+      "path": "python-backend/opengis_backend/integrations/osm/tools.py",
+      "sha256": "fc46164efa33bb3f724cd250da69fc220c8fbcacf95b07dd98cd5bdfd1cd6bdf",
+      "bytes": 20388
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/__init__.py",
+      "sha256": "1fbbbcd08df43ed0d9937cacf47816093b4f55c838672184264ba07cb4b83deb",
+      "bytes": 288
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/advanced_clustering/README.md",
+      "sha256": "60576a9d5f091b96dd6faf4a0fa80d7943f3154d5d784198e82d272e15703e1a",
+      "bytes": 5407
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/advanced_clustering/main.py",
+      "sha256": "1df44b3466d9bbc0e4beea58b9600570c95d2f6a059e8fd13c93fccf246acba8",
+      "bytes": 14199
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/advanced_clustering/operation.json",
+      "sha256": "e42d18eca2332e913239d40540c9636dc0b473aa4d6822f8b4eefef577cebc51",
+      "bytes": 4947
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/advanced_clustering/requirements.txt",
+      "sha256": "770552309fa8973eaca726dbbe3d6ccf71d57afe01ad18825549146840641d2b",
+      "bytes": 44
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/format_converter/README.md",
+      "sha256": "82714106458102be276a4ed4df9dc0a483a2a07177a62e42457023c4071ecd5a",
+      "bytes": 2431
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/format_converter/main.py",
+      "sha256": "06fa1d8b37214d849e891f05d0021f7f4a86193a49270aa6a664eed8a3e15fb9",
+      "bytes": 18698
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/format_converter/operation.json",
+      "sha256": "920d4cf989c15435569e172eb39caafb27c26144f010c83e7d5df623b235e458",
+      "bytes": 3733
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/format_converter/requirements.txt",
+      "sha256": "21501f600ae124bee2201725fd948b4a89d3cdfc8740f98bab532a7624068847",
+      "bytes": 48
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/kernel_density/README.md",
+      "sha256": "bb9697e7a35dc127c1032867b5bda37064ded70bed8e12480ee0229af0443b0a",
+      "bytes": 271
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/kernel_density/main.py",
+      "sha256": "d324f16b2d64c017acb5ef995aa8578ef57ad8f8f274d71722b1ff875930e8b5",
+      "bytes": 19599
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/kernel_density/operation.json",
+      "sha256": "c2f2be88271ef5f21aa792b98e10e1732bf388ea1fef014dd25f6196cbb60f63",
+      "bytes": 4494
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/builtin/kernel_density/requirements.txt",
+      "sha256": "f91e0a61770ac791e115a0383c1ff554fb10dbec119d2e559613783c5eec64c0",
+      "bytes": 57
+    },
+    {
+      "path": "python-backend/opengis_backend/operations/store.py",
+      "sha256": "bb5c36f1d93ac2179c46e3f3e0431caa2096178ce09f2839f941daa9e4512484",
+      "bytes": 29877
+    },
+    {
+      "path": "python-backend/opengis_backend/rpc/__init__.py",
+      "sha256": "2e2ac502b4c18ba586dab6afc46ce14035534cc481b66ba3efb10a929444c37b",
+      "bytes": 375
+    },
+    {
+      "path": "python-backend/opengis_backend/rpc/handler.py",
+      "sha256": "0151ac1019511e121a46d8bb886c9a4917612c9eb89dabba43149a5ca5ed5e8a",
+      "bytes": 82780
+    },
+    {
+      "path": "python-backend/opengis_backend/rpc/http.py",
+      "sha256": "71628f4612c9807170db183876072eaa881654ae2a6fbf8121f3ffaf07cc9003",
+      "bytes": 3266
+    },
+    {
+      "path": "python-backend/opengis_backend/runs/__init__.py",
+      "sha256": "fd8a10ef6324e4dec2ff7fa42f55dacfa454dad21e622349a2e6f110e6305f4d",
+      "bytes": 377
+    },
+    {
+      "path": "python-backend/opengis_backend/runs/archive.py",
+      "sha256": "3449c51cc59b1af0538103542a18c6b7098041bd3cfb9d452c854f22717c9880",
+      "bytes": 24560
+    },
+    {
+      "path": "python-backend/opengis_backend/runtime/__init__.py",
+      "sha256": "52fe9e297011b7c612e88113bfad295c3d15f35250d41ce996653f2be9805e1b",
+      "bytes": 70
+    },
+    {
+      "path": "python-backend/opengis_backend/runtime/config.py",
+      "sha256": "c0c48a866aec9d34add953f9f0c575348a177db1f78ec3e489310e15260092da",
+      "bytes": 786
+    },
+    {
+      "path": "python-backend/opengis_backend/runtime/constants.py",
+      "sha256": "4cd1bb917cf6056bb80b8ee67f7aa037b6d70f1bf80b14caa7cb8647feda47b4",
+      "bytes": 988
+    },
+    {
+      "path": "python-backend/opengis_backend/runtime/logging.py",
+      "sha256": "8cbdc1cf10472a699e5e4410578560dd743af29f1a6d83a4f66cfd2a4a69869d",
+      "bytes": 5181
+    },
+    {
+      "path": "python-backend/opengis_backend/runtime/protocol_types.py",
+      "sha256": "5f4ab6a6ca54513da5b3d2a025fe42a6e5629894234dcfd561f82dd87c56ec63",
+      "bytes": 7405
+    },
+    {
+      "path": "python-backend/opengis_backend/sandbox/__init__.py",
+      "sha256": "70ff7196197e13a76a276b1cfe90a1e13946f57b66ca201ba3a8729f765249b4",
+      "bytes": 182
+    },
+    {
+      "path": "python-backend/opengis_backend/sandbox/script_runner.py",
+      "sha256": "eec05586e0952e12987aa16a8973379b0ebcdbd463d91c3dd1580541aff025e5",
+      "bytes": 13166
+    },
+    {
+      "path": "python-backend/opengis_backend/server.py",
+      "sha256": "f2c7edcb5f39203ebec6fa0be65642b53a7cc836a8ea48d25a44e874bcc25c39",
+      "bytes": 8886
+    },
+    {
+      "path": "python-backend/opengis_backend/skills/__init__.py",
+      "sha256": "a09ed3647fa488e8479ca667bd0febfcc4a20d76f5947ecb977a60a994df5280",
+      "bytes": 45
+    },
+    {
+      "path": "python-backend/opengis_backend/skills/builtin/report/SKILL.md",
+      "sha256": "227937d215cd9a7855cd98fd7dd561abddc5abc21e83cfa43d93fda855bea9a8",
+      "bytes": 1685
+    },
+    {
+      "path": "python-backend/opengis_backend/skills/discovery.py",
+      "sha256": "51ddc0a5962e7954ce4df19261ef850ae6be6af0be4aa722bb0f5c157c1ab19d",
+      "bytes": 11320
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/__init__.py",
+      "sha256": "ebdeb10072c145d59d2269aec852e20f4d78af4078f7bfb1ac9707c40611c506",
+      "bytes": 335
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/__init__.py",
+      "sha256": "155c966f86a5d6da9008fb52e26de6be191369f4067d4da8b9344cc944d1f00d",
+      "bytes": 41
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/_asset_refresh.py",
+      "sha256": "37dcac7bd71705ac2db129be27135a4aff1e23585dba7cd4a027754866570fdd",
+      "bytes": 832
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/_file_state.py",
+      "sha256": "851e4017194d2d2129e885f603e8ca089078cc95434e320f3bbdd93f84e67c08",
+      "bytes": 1896
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/academic_writing.py",
+      "sha256": "e252a77dd99e2e8c5b9ae7dd2ae53c4d2a53ab39df106bfe57419078c96908d5",
+      "bytes": 13005
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/agent_debug_tools.py",
+      "sha256": "c24a6f255f425db96c13dc5ca3dcd35345365e191e1075f09cc1a6b6fcbd0fe6",
+      "bytes": 5926
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/bash_tool.py",
+      "sha256": "8ad13e64a2daea68130044ab40fd3baa0d0749e45de1db6b5ca7d74b5f1e2680",
+      "bytes": 10033
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/csv_to_geojson.py",
+      "sha256": "8ce6d41e6d360b52e9b5f94a69b8697daf1f9cfc01c9d323c326d101bd020f89",
+      "bytes": 7224
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/datasource_tools.py",
+      "sha256": "e7029d02b6686b323324144c3fa40a2156c836b82b54f8670843839afaded285",
+      "bytes": 191
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/display.py",
+      "sha256": "1c16d80e2e9130f675efbb0bded855e795b465504fdbd8c6f00eaea946d98c04",
+      "bytes": 99381
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/edit_file_tool.py",
+      "sha256": "1a54066b9ad3adb4ed537b1a0e83d669e0d10c47fcd6209b533d7f2d6056ad5f",
+      "bytes": 17771
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/file_ops.py",
+      "sha256": "3a02a78fc1476046e6732ee11acc1442b00e8fd16100ff4d00688f1272492544",
+      "bytes": 9083
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/glob_tool.py",
+      "sha256": "99449073a48faa74f55ac719271fe6848dc1937478b2bbc700f72b3cfb65d9b8",
+      "bytes": 5436
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/grep_tool.py",
+      "sha256": "4a42ff5b3e721df02394df5ded4d5b04bbec940208407bec80d1f923c85d9948",
+      "bytes": 8401
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/load_skill_tool.py",
+      "sha256": "b406dad8fa26df4b88501a7f8261a9e4c4dff0beb3ee8ef192423f07586e8720",
+      "bytes": 2783
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/operation_tools.py",
+      "sha256": "ede1b057b9d7d13575a8f474175682df10337845ea7d254b735bc38dd80daa89",
+      "bytes": 15134
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/osm_tools.py",
+      "sha256": "16b33dae2d8e555658225f544c2e2186c3688d8c05d53ca876a9b97387b726cd",
+      "bytes": 170
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/plan_tool.py",
+      "sha256": "df30f1035355dbd457c259941cc565119d19e49653b716b6cf47d967542280f8",
+      "bytes": 10189
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/plot_tool.py",
+      "sha256": "b9231fc8b4f376f83ae4d28a537be9ead4b924c38c0451188d82e4d147f3e5ea",
+      "bytes": 4449
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/read_file_tool.py",
+      "sha256": "bbf4809e0f0c1c70dff6d2f3c84b19dda9bfe383c66a92f7fc550ba1e3f87103",
+      "bytes": 8015
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/report_tools.py",
+      "sha256": "db25f88c3531037e327714a002bbd29924c8de5bbc97fa76768ba7e5b791384b",
+      "bytes": 15026
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/script_tools.py",
+      "sha256": "55143d37df37db13012745fa557f10d38608dbb32cfd5b377df646e9c0ffc170",
+      "bytes": 5963
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/subagent_tool.py",
+      "sha256": "3e6b0fa52136b654799ca588fa33398a6284b70dd755cc66da9359e4e6346442",
+      "bytes": 27996
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/user_instructions_tool.py",
+      "sha256": "b7c89bf11c6cde46ca2a160b642d14870a15a007900d2852b95dc957d99933fc",
+      "bytes": 1980
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/web_tools.py",
+      "sha256": "6adc7725fdf73d999d44852a37b851980f0cf9b3e55b4ec152d50733e624a376",
+      "bytes": 9611
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/builtin/write_file_tool.py",
+      "sha256": "de1ba40a96a681b90abc8b53798f46e251c5c772f8dc9d2bc9e8eae5af53783a",
+      "bytes": 8718
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/context.py",
+      "sha256": "99692231d81405ce0f318aaf4d292e636bcc6bc4357e56b47fd76899d255582e",
+      "bytes": 2326
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/registry.py",
+      "sha256": "e0701cc2832cd386e8042ccc5f32325da211f1c39fcece91718ed470de6f0b24",
+      "bytes": 6490
+    },
+    {
+      "path": "python-backend/opengis_backend/tools/schema.py",
+      "sha256": "8a439cef6f39763acc8b3a755d92b727012bab3ea43cc9c67ec06a8a1f1efb99",
+      "bytes": 7581
+    },
+    {
+      "path": "python-backend/opengis_backend/user_prefs/__init__.py",
+      "sha256": "74f92d3e8ee858b7114f98ec37be853674e897579d6e0a8b20cf4eb168c3559d",
+      "bytes": 77
+    },
+    {
+      "path": "python-backend/opengis_backend/user_prefs/store.py",
+      "sha256": "6b54648b494b5b7fc28b8d014b6c3357486f741415f2f8a691288f36240ce7ae",
+      "bytes": 2098
+    },
+    {
+      "path": "python-backend/opengis_backend/workspace/__init__.py",
+      "sha256": "b10e2c2ea8aec8b6fddc8fdfccc65af69ab8721f2e7abc62847ef18276b85d87",
+      "bytes": 886
+    },
+    {
+      "path": "python-backend/opengis_backend/workspace/manager.py",
+      "sha256": "bf6db1cce73c58cc5aa2db27ec5e65e4c113726d6275dd119134fdb8e88c154f",
+      "bytes": 15748
+    },
+    {
+      "path": "python-backend/opengis_backend/workspace/memory.py",
+      "sha256": "a06fda00aa22a5993e976cfecbaa2a6738d7b8c6f531b539452a9f3f5f8bdcf4",
+      "bytes": 4447
+    },
+    {
+      "path": "python-backend/opengis_backend/workspace/memory_store.py",
+      "sha256": "3fb2be2403313ed4a223d376395858271a1dbd0fc92c2d09cf7ee255210fef46",
+      "bytes": 11641
+    },
+    {
+      "path": "python-backend/opengis_backend/workspace/templates/academic_report_workflow.flow.json",
+      "sha256": "515675711ba5ab2526ea6e2e7f6dc5d4df48ef7586e3d5c4e379df4aa54965ef",
+      "bytes": 6982
+    },
+    {
+      "path": "python-backend/tests/test_agent_event_log.py",
+      "sha256": "d22013a6eb504b702fdc74af322d6e00e7bae015ffce9b9ec0ab79c1f2e92231",
+      "bytes": 3887
+    },
+    {
+      "path": "python-backend/tests/test_agent_tools.py",
+      "sha256": "9ffb905deb644bd6bd6d227e78edc58ea3b1b187cbf8705cde473fa5e42f7b55",
+      "bytes": 70479
+    },
+    {
+      "path": "python-backend/tests/test_context_manager.py",
+      "sha256": "0b1bdd7bc681254b277127adc9805c2d7d40920540b3175982731d6dfa5d6976",
+      "bytes": 15891
+    },
+    {
+      "path": "python-backend/tests/test_memory_harness.py",
+      "sha256": "6eccc54503c8a64d46f536ede8ac7554d51ce4684ce08d261675b42546a782a4",
+      "bytes": 8672
+    },
+    {
+      "path": "python-backend/tests/test_permission_runtime.py",
+      "sha256": "380a2206f501d1089a6c1a34be3f4d1bac2563e909526f684366b4849f6cf505",
+      "bytes": 3915
+    },
+    {
+      "path": "python-backend/tests/test_pi.py",
+      "sha256": "6c631475b9cc4dda53d000b083bff29cb29844c954defc780aebf1c6da2274de",
+      "bytes": 23653
+    },
+    {
+      "path": "python-backend/tests/test_provider_projector.py",
+      "sha256": "bab046f093a6dc6bc74ddb4943ccad61df1e840d0d20d8c49dbda2257a59d30a",
+      "bytes": 11287
+    },
+    {
+      "path": "python-backend/tests/test_python_execution_reliability.py",
+      "sha256": "6e39682d1b5273c54d042b66be8a59a3dde41ab43e80b0daf7e925a6b2b8ce0d",
+      "bytes": 9756
+    },
+    {
+      "path": "python-backend/tests/test_script_archive.py",
+      "sha256": "268a5ec5e82b3d2c659f57c4973aabfbfb0d076d710b963b13c422f6df686a87",
+      "bytes": 2032
+    },
+    {
+      "path": "python-backend/tests/test_tool_runtime_auto_install.py",
+      "sha256": "8e6a20cb258e485888a8942ec2b6308ee567a9250739c3d8a48346a2c0ac6476",
+      "bytes": 7478
+    },
+    {
+      "path": "src/App.tsx",
+      "sha256": "d9976133411014076db23625583a5a29a9e1a02c9d9459c12329e5598184b388",
+      "bytes": 5494
+    },
+    {
+      "path": "src/assets/icons/anthropic.svg",
+      "sha256": "e833fdfa7e7187a86a05b870925067556a506dcd4239089aed73e1e58c9366a3",
+      "bytes": 368
+    },
+    {
+      "path": "src/assets/icons/aws.svg",
+      "sha256": "b23f044479fe5c80f7df0a9515f969e5ea710c5f40d26dffa08969a0151731f3",
+      "bytes": 3242
+    },
+    {
+      "path": "src/assets/icons/azure.svg",
+      "sha256": "f0535530cedc01fc49b62aac7f5a86ebb54e565002d822e17df4e1c36514249f",
+      "bytes": 1615
+    },
+    {
+      "path": "src/assets/icons/baidu.svg",
+      "sha256": "1059750a2069aec6080ff48732931e87a99bd3d22db3e8471cebe255b6014b75",
+      "bytes": 1384
+    },
+    {
+      "path": "src/assets/icons/bytedance.svg",
+      "sha256": "3d37647be262c79b044e293bb1a4993202537e9f9ffdbd2bbe7e9fc5378d1005",
+      "bytes": 953
+    },
+    {
+      "path": "src/assets/icons/cloudflare.svg",
+      "sha256": "cee35d3f0ecb7925ce0a89aeaff8b907cadae7c3fe44a23e4001cc8d5ee57502",
+      "bytes": 1073
+    },
+    {
+      "path": "src/assets/icons/cohere.svg",
+      "sha256": "84d0ee3cbe66f030e5a18cb2c86da9166ab2137c7a98781693bb1fbf31e392b9",
+      "bytes": 769
+    },
+    {
+      "path": "src/assets/icons/deepseek.svg",
+      "sha256": "deba5f98a5c1796e20fcac3149bcd7eb8a32f0bdd04d048819400b1f28bd1439",
+      "bytes": 2164
+    },
+    {
+      "path": "src/assets/icons/doubao.svg",
+      "sha256": "3cd31ba03ae44b8c29561597a3b863809efecb13fcdfd08407a086df86a69b55",
+      "bytes": 1153
+    },
+    {
+      "path": "src/assets/icons/gemini.svg",
+      "sha256": "d7161ea5a85c51d996bb7611c665e9b531db5a4092d4978ed4d6ddf6c043257d",
+      "bytes": 2830
+    },
+    {
+      "path": "src/assets/icons/google.svg",
+      "sha256": "4e6aa8892ef15a6b431f40f2c9045979bf7e2357524e7bbb89b353cf4f32a5ac",
+      "bytes": 920
+    },
+    {
+      "path": "src/assets/icons/grok.svg",
+      "sha256": "9175fc90c22655160231976c849f25a03b888d7cc0e04c5f1b987b659bb07c95",
+      "bytes": 756
+    },
+    {
+      "path": "src/assets/icons/huggingface.svg",
+      "sha256": "5d39d66bb6c9b026d3cb5de7bd9978dad3906570df2aca8f00078a6f8a3d0f5e",
+      "bytes": 3768
+    },
+    {
+      "path": "src/assets/icons/hunyuan.svg",
+      "sha256": "510e7bb438506b5aadfaf8b9551d1606efd5b4171161a64a64204c72a453658a",
+      "bytes": 1115
+    },
+    {
+      "path": "src/assets/icons/kimi.svg",
+      "sha256": "952b010de7104acdb62ac2238453bef628ca72b3753151ca05d74c7815c70647",
+      "bytes": 711
+    },
+    {
+      "path": "src/assets/icons/meta.svg",
+      "sha256": "64a8f1845c10bffcb68002b1d5b05aa8bb63c5847d90fb2bfa73de59879a3783",
+      "bytes": 5996
+    },
+    {
+      "path": "src/assets/icons/minimax.svg",
+      "sha256": "553256ae1bb6ea442649b8229a4a2e6e5a7e2008404ebd8788b06343fb5c7c1c",
+      "bytes": 1568
+    },
+    {
+      "path": "src/assets/icons/mistral.svg",
+      "sha256": "722f74b289d95486b43662fe24fa883b333701296f618406cd0ed502299170b6",
+      "bytes": 655
+    },
+    {
+      "path": "src/assets/icons/nvidia.svg",
+      "sha256": "8c941e4eb8b782eccaaea1240c059d20be33ab8eda28d7c9ed9b53ac802fe683",
+      "bytes": 1025
+    },
+    {
+      "path": "src/assets/icons/ollama.svg",
+      "sha256": "3a268218fb2e6e81fa31df70f70b51331625047794db81db21d35359428fae7a",
+      "bytes": 3290
+    },
+    {
+      "path": "src/assets/icons/openai.svg",
+      "sha256": "f3cf560e84bd85915e32b887cb2abd323529be62d8b4001d2f778669b77eda35",
+      "bytes": 1707
+    },
+    {
+      "path": "src/assets/icons/openrouter.svg",
+      "sha256": "c9e48eae623a76ff784877bad6f70f57c67811a05a4ab2450814c7d285b17d24",
+      "bytes": 906
+    },
+    {
+      "path": "src/assets/icons/palm.svg",
+      "sha256": "4d3a7b91d653020bcab5968904590a1274da7f684a2ef036288c8b4356471ee1",
+      "bytes": 1122
+    },
+    {
+      "path": "src/assets/icons/perplexity.svg",
+      "sha256": "8353f3ab20822f1a933224b0ea32cc39f0c32d5740f4af8c254b0f418e0a3a70",
+      "bytes": 603
+    },
+    {
+      "path": "src/assets/icons/qwen.svg",
+      "sha256": "0aa9e2cc95b36f0243cbf384043ae80a2e32542e9260ded335dd59de5e625cb5",
+      "bytes": 2042
+    },
+    {
+      "path": "src/assets/icons/siliconflow.svg",
+      "sha256": "a02d8d7ccb81739fbc720e2e5daaf149013dd5088605dc2dce1b71df0784d424",
+      "bytes": 520
+    },
+    {
+      "path": "src/assets/icons/stability.svg",
+      "sha256": "311fe80d6c44bf671164e6846d568f000518186f2654836116cf1eb81cd37bfb",
+      "bytes": 990
+    },
+    {
+      "path": "src/assets/icons/stepfun.svg",
+      "sha256": "451c32af176a01376cfc8fe11e149f306c1859dd139af3753641e115613eda57",
+      "bytes": 590
+    },
+    {
+      "path": "src/assets/icons/xai.svg",
+      "sha256": "89eb7de9f0d02a41cfecd9109e253d7fd3529e27467dee4254faa67f3ac21451",
+      "bytes": 372
+    },
+    {
+      "path": "src/assets/icons/xiaomimimo.svg",
+      "sha256": "2bf603c6833f4dd21502956e5871e776c8b37bae1bd3115ee31ef19112d8798a",
+      "bytes": 9469
+    },
+    {
+      "path": "src/assets/icons/yi.svg",
+      "sha256": "d78b1ce0eeb7a7d1a6132785dfa0218be48d6d1ccd3751ca3f9240a2e3b38756",
+      "bytes": 786
+    },
+    {
+      "path": "src/assets/icons/zhipu.svg",
+      "sha256": "8174e65ff71647d5c705c920c953a82bd723d9e3e42887bdd4ffc9dfe51207a0",
+      "bytes": 3597
+    },
+    {
+      "path": "src/assets/logo.png",
+      "sha256": "bc616cb94f3f8ded270b9074c6fcaa7081680394116b1906234ec7f72f7303f6",
+      "bytes": 1957129
+    },
+    {
+      "path": "src/assets/machine.png",
+      "sha256": "2a6875af1d5b1aec08e3c39df1b9dac7faccd1aa055416c31de3a4e8b6caf509",
+      "bytes": 1807724
+    },
+    {
+      "path": "src/assets/thinking.gif",
+      "sha256": "a235482aba731a890182682f0adbd4d592efe6d750b646ca839129e8f968732c",
+      "bytes": 116456
+    },
+    {
+      "path": "src/components/Dialog/DialogHost.tsx",
+      "sha256": "f82ec72772fd91cbb9ee6a64c7f7d9fbe7b758598294aa3718c1d71549ea9de2",
+      "bytes": 10517
+    },
+    {
+      "path": "src/components/Dialog/dialogController.ts",
+      "sha256": "422b5b7039ed481d6a0004386db96538f9576c29644315511120324735f38f50",
+      "bytes": 6289
+    },
+    {
+      "path": "src/components/Dialog/index.ts",
+      "sha256": "fe58bdc6f709445518bf94408c03cb95f93b350b4ce04f03a7867abda7c73fff",
+      "bytes": 89
+    },
+    {
+      "path": "src/features/approval/ApprovalGate.tsx",
+      "sha256": "9a09d82bd3a51a531d539de2b74a46734d8489c88767b4f8fe3ada9adf7a4509",
+      "bytes": 15031
+    },
+    {
+      "path": "src/features/assets/AssetExplorer.tsx",
+      "sha256": "85a80bdb0e89810e01c5cb7472843cd4a461e8b095bf6b414e73da7fb8f459c5",
+      "bytes": 54084
+    },
+    {
+      "path": "src/features/chat/ChatView.tsx",
+      "sha256": "af0d83deb9e2bf70ce8033f2bbd6f1479868597126aef8b1311565b00a9ac012",
+      "bytes": 29931
+    },
+    {
+      "path": "src/features/chat/__tests__/groupMessages.test.ts",
+      "sha256": "7ccb36b0b3634ea3584e2f0c22f6ce6246664e7a3cd7b9705b6345cf900cc144",
+      "bytes": 4517
+    },
+    {
+      "path": "src/features/chat/components/AttachPanel.tsx",
+      "sha256": "ff9900a039090adb9587ea1b45f49d9cdd2645633198927e82b84d4bb875ace5",
+      "bytes": 4339
+    },
+    {
+      "path": "src/features/chat/components/ChatComposer.tsx",
+      "sha256": "b855a8630c5679d55c69350e3fb45cd4cb422e26afb39d25ce8a85f38bc0b80a",
+      "bytes": 6859
+    },
+    {
+      "path": "src/features/chat/components/ChatHeader.tsx",
+      "sha256": "6a3b0bb640f5db896df4ff892587452eeb22228f3747eb60c1428ddc0cbd4b5a",
+      "bytes": 6583
+    },
+    {
+      "path": "src/features/chat/components/ChatListChrome.tsx",
+      "sha256": "899b434be2ef9eb67dd2b0d285aab46d0c4ec5f6be1d2010e193d74b746e101b",
+      "bytes": 1543
+    },
+    {
+      "path": "src/features/chat/components/ChatRow.tsx",
+      "sha256": "aa00fdeaf7a952cf32f9e2d10617d0c14425d328fc2e77263719d032e7ecefa1",
+      "bytes": 1633
+    },
+    {
+      "path": "src/features/chat/components/ChatSearchCapsule.tsx",
+      "sha256": "80fa1c5d50be4a8f79cd2bf8dcb4f86e5a848a19176988d90025a2676c18b512",
+      "bytes": 2941
+    },
+    {
+      "path": "src/features/chat/components/CodeStepRow.tsx",
+      "sha256": "b42ec41f8e6c6eb8b9297f58ac89a93ce8bd092ff3b90ec51c1f00c310184570",
+      "bytes": 17738
+    },
+    {
+      "path": "src/features/chat/components/ConversationListDropdown.tsx",
+      "sha256": "653fbdf5a418359ec87a43c2d4009530c2d5da1886b8b226dcc62eb3dd2303a7",
+      "bytes": 5170
+    },
+    {
+      "path": "src/features/chat/components/FileBrowserDialog.tsx",
+      "sha256": "a626afaea68d6df777686a8ebd6e417d5bc08f9bdc7c833f4ab84cf46ec730f6",
+      "bytes": 19278
+    },
+    {
+      "path": "src/features/chat/components/ImageRow.tsx",
+      "sha256": "51220bc807350f58f5ad5ca8a7072483994b8a3558f9b00911290716687e23ec",
+      "bytes": 6260
+    },
+    {
+      "path": "src/features/chat/components/MarkdownBlock.tsx",
+      "sha256": "7057c5c97e6a1ef7e9483573937944fc22652be69b186a23ccea99e33137a775",
+      "bytes": 14791
+    },
+    {
+      "path": "src/features/chat/components/MessageGroup.tsx",
+      "sha256": "81a9591664cef2f98cd57891392f3ca4b16156554fc98c7207df1c9bf35b59b0",
+      "bytes": 4631
+    },
+    {
+      "path": "src/features/chat/components/MessagePartRow.tsx",
+      "sha256": "500f2058d735d0581d6c424cccd08a8588fa5da2c2988104076806ec0506f3cc",
+      "bytes": 7818
+    },
+    {
+      "path": "src/features/chat/components/MessagePartRows.tsx",
+      "sha256": "541add5b5c9996c6934cf839fb767adaddb7672cfb6a12904da81a7184a96a38",
+      "bytes": 4777
+    },
+    {
+      "path": "src/features/chat/components/OperationToolRow.tsx",
+      "sha256": "ae4c5f6673562c9fe0c41279be9906255aa84828e6cc9971b85d8fbdd1c51909",
+      "bytes": 7722
+    },
+    {
+      "path": "src/features/chat/components/OrbLogo.tsx",
+      "sha256": "3605745feb44c78dfa5b4a608168b2fa88e35e565f98e4144b7ce8eae8e55849",
+      "bytes": 2918
+    },
+    {
+      "path": "src/features/chat/components/PlanRow.tsx",
+      "sha256": "5c24fccc3a948c1366f22bc2fa3b7773359d46527e82755ec818ceab7bed923a",
+      "bytes": 5108
+    },
+    {
+      "path": "src/features/chat/components/ScreenshotRow.tsx",
+      "sha256": "050e070173833875e84679214e2a51dcf6f169c61ad83a89789eb556bf140231",
+      "bytes": 4869
+    },
+    {
+      "path": "src/features/chat/components/SubagentRow.tsx",
+      "sha256": "0513104bfb012ec5937ed71e4be52307136853154f23127239c5697bf135f729",
+      "bytes": 5644
+    },
+    {
+      "path": "src/features/chat/components/ThinkingRow.tsx",
+      "sha256": "858e607a1cdce047d603fbb225bbfb75ed807543a2de397e5e106100d027e002",
+      "bytes": 3406
+    },
+    {
+      "path": "src/features/chat/components/ToolCallRow.tsx",
+      "sha256": "5d0039b0cd2a6188e197873b2fb2226147da13cfdc90962e2d447c5c874d988b",
+      "bytes": 13865
+    },
+    {
+      "path": "src/features/chat/components/WelcomeContent.tsx",
+      "sha256": "6da413c39dd84a6e6eae0c5297751133e5c691fb60ad66db176e0cfb457a79ec",
+      "bytes": 3940
+    },
+    {
+      "path": "src/features/chat/components/useChatCodeTheme.ts",
+      "sha256": "96df8f28923c139af732ff519efd764bfdf4a5df49088f8aec2186b2fe6c5c72",
+      "bytes": 5299
+    },
+    {
+      "path": "src/features/chat/groupMessages.ts",
+      "sha256": "55b26aad9d2aaefa6685dc21f05cef4a1fd74a6160e39931147b5bab5b83312f",
+      "bytes": 1440
+    },
+    {
+      "path": "src/features/code/CodeViewer.tsx",
+      "sha256": "c0ee6581f991f93bcbb721d80700694474ed72350c9d0176fde20ef0d0d91e31",
+      "bytes": 15892
+    },
+    {
+      "path": "src/features/code/CsvTableView.tsx",
+      "sha256": "9409cf79a87ca2f08118eaf893335035e71c66496a24d4f0959ac810413968c3",
+      "bytes": 11129
+    },
+    {
+      "path": "src/features/code/ImageViewer.tsx",
+      "sha256": "f461db656f99063e5b40fb4b9986b651245683b20bdc388e8dfeaf4bb59b7742",
+      "bytes": 5046
+    },
+    {
+      "path": "src/features/data/DataTable.tsx",
+      "sha256": "f129f4a2b19fa838879a014932ef923fc47f658055b55b2853629158ce5acc17",
+      "bytes": 897
+    },
+    {
+      "path": "src/features/layers/GraduatedStylePanel.tsx",
+      "sha256": "8a40d7bc756e1e4dd71ba35e2931319530224b8589b1bc9b82967f1d6698f84b",
+      "bytes": 47478
+    },
+    {
+      "path": "src/features/layers/LayerIcon.tsx",
+      "sha256": "fca4d10cb9908fcb8efb37da46daa0986dee4b8a3a79a8e613fbccd75887d381",
+      "bytes": 1742
+    },
+    {
+      "path": "src/features/layers/LayerPanel.tsx",
+      "sha256": "1ba6bf203c01096a2ffe8dc31db894520b971c7d017b0aeee1d521169d65993f",
+      "bytes": 58453
+    },
+    {
+      "path": "src/features/layout-composer/InspectorControls.tsx",
+      "sha256": "fb2f6489df84ee3b06667e824c5e70748ee343575381473eeb3f74fb3b28e3f6",
+      "bytes": 1429
+    },
+    {
+      "path": "src/features/layout-composer/InspectorPanel.tsx",
+      "sha256": "037b42cd121269bd69a370ec1e737acc73fdecd4e667a522490f02c1253f44d6",
+      "bytes": 12268
+    },
+    {
+      "path": "src/features/layout-composer/LayoutComposerView.tsx",
+      "sha256": "fa3192d6147ac4febc301bf60b833edbc669d2b99430311475f6f39ec76d72cd",
+      "bytes": 14872
+    },
+    {
+      "path": "src/features/layout-composer/LayoutElementBox.tsx",
+      "sha256": "69ad6ffbc748ab21bc5301c0efbce09179daa565f5991af166e4881da35ca0c9",
+      "bytes": 5660
+    },
+    {
+      "path": "src/features/layout-composer/LayoutElementContent.tsx",
+      "sha256": "fd525bb5f57957ebbabb2f0f60abc146a4a1a7be511c6a6e905480e60465d8df",
+      "bytes": 9641
+    },
+    {
+      "path": "src/features/layout-composer/__tests__/layoutPrimitives.test.ts",
+      "sha256": "0bf0ffec0e65481dbbfdf8c60102c32739f0edcd1988134cc7affa91f655ca56",
+      "bytes": 3789
+    },
+    {
+      "path": "src/features/layout-composer/layoutColor.ts",
+      "sha256": "0bc115a19ffaf48c45fa695dc7a88de7403b6fa1e044f4eab798b7fe6590c019",
+      "bytes": 674
+    },
+    {
+      "path": "src/features/layout-composer/layoutComposerStore.ts",
+      "sha256": "fcb4c64f198853d46f5d51c7e53be9046eb8867b4a7829bf7218db6ee6d119cd",
+      "bytes": 12674
+    },
+    {
+      "path": "src/features/layout-composer/layoutExport.ts",
+      "sha256": "c8cfc645163c2b3117f1a251ab73428767ea9f9a021b3587aa423098c4a38aa9",
+      "bytes": 15506
+    },
+    {
+      "path": "src/features/layout-composer/layoutLegend.ts",
+      "sha256": "a55afd9cc802609811d21fc6268adf2739eb3385c88f1f68a25b599fe6b4b0c6",
+      "bytes": 3263
+    },
+    {
+      "path": "src/features/layout-composer/layoutMetrics.ts",
+      "sha256": "da3cbbfa12b3c1848ea72eb7595866aa62c9fd2850107fcaa24fecd068cba94c",
+      "bytes": 373
+    },
+    {
+      "path": "src/features/layout-composer/layoutScaleBar.ts",
+      "sha256": "23dc0d3bede1a76044d1ada0e1549688efbaafeeff9ac5d50da0ed00fd137e08",
+      "bytes": 2397
+    },
+    {
+      "path": "src/features/layout-composer/mapSnapshot.ts",
+      "sha256": "05285f852b27ef36499bf21305b1b468917feb9f2146e4a7c452d1d9f353b8cc",
+      "bytes": 384
+    },
+    {
+      "path": "src/features/layout-composer/types.ts",
+      "sha256": "9b757fbb1708be6f5d3385901b0036a045d991e2630e6ec478d7f4886bc77435",
+      "bytes": 1465
+    },
+    {
+      "path": "src/features/map/MapView.tsx",
+      "sha256": "cdc7d2ba9d30f241540078ef591f5160d57cc8b072d1303a520ce6e0b8da5cb0",
+      "bytes": 21809
+    },
+    {
+      "path": "src/features/map/PinnedImagePanel.tsx",
+      "sha256": "07f04ac427332fe122b9b526024f0031ecb7fe8f8edbf12f2f3886a9d4123bed",
+      "bytes": 12424
+    },
+    {
+      "path": "src/features/map/components/MapPlaceholder.tsx",
+      "sha256": "cb589cc68cae6f6ae8975bc8ad6ae703bf7660c63ba9215474d69649414b1e7d",
+      "bytes": 1257
+    },
+    {
+      "path": "src/features/map/engine/MapEngine.ts",
+      "sha256": "92c0792e549e36a455afb5474202c1a617c5bc27164b28c54e9e9e2dbc31af44",
+      "bytes": 30079
+    },
+    {
+      "path": "src/features/map/export/ExportButton.tsx",
+      "sha256": "1f4b705bb27c678a0a2c711a4d2c4aded188edf00bbc6b873b9eeefccf5f36d9",
+      "bytes": 3903
+    },
+    {
+      "path": "src/features/map/export/index.ts",
+      "sha256": "450f39144a8dd48828cabb9d789fc08adfc5a66e92f1d088e601e1af4a7011cd",
+      "bytes": 169
+    },
+    {
+      "path": "src/features/map/export/mapExport.ts",
+      "sha256": "597b98b65e0928898af306a4212b8204990b4fe7eed02b96e0809e0b4958101c",
+      "bytes": 5557
+    },
+    {
+      "path": "src/features/map/identify/BoxSelectController.ts",
+      "sha256": "de1513ac96c0dccfcb75236241429db3d102b89c19efa928e09bae57f614dbf0",
+      "bytes": 10681
+    },
+    {
+      "path": "src/features/map/identify/BoxSelectResultPanel.tsx",
+      "sha256": "6801ba6594c64871f04a4bf78099ea44f5019ac3746226c9824ef187ca5ac837",
+      "bytes": 19146
+    },
+    {
+      "path": "src/features/map/identify/FeatureAttributePanel.tsx",
+      "sha256": "b86fe2771459d7d713473d400b28223b52423e01f615fb68927fb646987ec7d6",
+      "bytes": 10464
+    },
+    {
+      "path": "src/features/map/identify/IdentifyController.ts",
+      "sha256": "f6f4bc53aeb7d3ebdb15100c4c76f63dff40e93bcfae7e410960fc5c501605c9",
+      "bytes": 15135
+    },
+    {
+      "path": "src/features/map/identify/index.ts",
+      "sha256": "f7322ab8e4ffc0ed3c1f5f282ae06101aaaf5f560fdd083da3e9632f4989bb6a",
+      "bytes": 460
+    },
+    {
+      "path": "src/features/map/identify/useBoxSelect.ts",
+      "sha256": "a0749240942167078916c83a88b9765b91134da1ff20e8c5d4db0b4614c79bed",
+      "bytes": 1342
+    },
+    {
+      "path": "src/features/map/identify/useIdentify.ts",
+      "sha256": "01a662b42ff64b405efaa918c8ac5a2d9938e8034405fe2d940499f123abf2f9",
+      "bytes": 1748
+    },
+    {
+      "path": "src/features/map/renderers/categorizedRenderer.ts",
+      "sha256": "62599bad76b50f5f81d5f11bd7d6fad318b3bd703a10450a04cd996b359c9c94",
+      "bytes": 12157
+    },
+    {
+      "path": "src/features/map/renderers/circleRenderer.ts",
+      "sha256": "799048cb9342cc5e023e10469391890fb16412d36d0b92faf63e321c7f1724a5",
+      "bytes": 3632
+    },
+    {
+      "path": "src/features/map/renderers/clusterRenderer.ts",
+      "sha256": "070a40c32847c0a58085de7c084bad0ad32c99dee9d16298bc7e3088c61419c8",
+      "bytes": 7839
+    },
+    {
+      "path": "src/features/map/renderers/extrusionRenderer.ts",
+      "sha256": "c5f2965864380208b18d926d66057a28627b0a6d36cc3532357f9cf11ae8ad58",
+      "bytes": 2725
+    },
+    {
+      "path": "src/features/map/renderers/fillRenderer.ts",
+      "sha256": "a0601046505d49627f5e50a991e59d35bdc46a98aa5447c52508bf705b600e7f",
+      "bytes": 4455
+    },
+    {
+      "path": "src/features/map/renderers/graduatedRenderer.ts",
+      "sha256": "dfc0ebffe6f2bf987d61e6726717fc3c41c76100aa1014fc20009b1a672bc5ad",
+      "bytes": 15601
+    },
+    {
+      "path": "src/features/map/renderers/index.ts",
+      "sha256": "23cbfb63d7dbe4bb09b957e9e4acc88542cd62959037268c73a303e4a66b80c9",
+      "bytes": 1776
+    },
+    {
+      "path": "src/features/map/renderers/lineRenderer.ts",
+      "sha256": "ad8fba0c95844444c6554fe4a6618a2913e28438905984d0f4e754a310e77c68",
+      "bytes": 3068
+    },
+    {
+      "path": "src/features/map/renderers/rasterRenderer.ts",
+      "sha256": "f1f6a484aed56aed1a29372bfc150d5cbcfd8ae78c4cb0066445f3496274787d",
+      "bytes": 4695
+    },
+    {
+      "path": "src/features/map/renderers/styleExpressions.ts",
+      "sha256": "ebf24447cf946afb6b786bc95d2c976c2e574a6abb475c7fb0cc254b23eee73f",
+      "bytes": 7176
+    },
+    {
+      "path": "src/features/map/renderers/symbolRenderer.ts",
+      "sha256": "a81eeb326a3a497c7d0b10b919495d630f4e4f76e07da7794d7ab958681ad264",
+      "bytes": 7683
+    },
+    {
+      "path": "src/features/map/renderers/types.ts",
+      "sha256": "e04bc950c0308c2d8e68261ab8af43af7fb277e5b7dc40de973c0a61dbdd1a50",
+      "bytes": 3734
+    },
+    {
+      "path": "src/features/operations/OperationEditorView.tsx",
+      "sha256": "796b8a029c5da7149e2960a09d4797e02c263320ecd69b515c2e68f6230fb8e2",
+      "bytes": 11228
+    },
+    {
+      "path": "src/features/operations/OperationsPanel.tsx",
+      "sha256": "b45e5010e7895600c8fb9fcf2ad1148b687cca4066843aae669bb1db296d4aad",
+      "bytes": 8419
+    },
+    {
+      "path": "src/features/pivot/DataPivotPanel.tsx",
+      "sha256": "592b06e20aaf140ef326b0f9425345ed5b00fdb8639a626d3dc414dadd88836c",
+      "bytes": 27669
+    },
+    {
+      "path": "src/features/pivot/pivotAnalysis.ts",
+      "sha256": "02617177379abc76b739261845165c0fc792431cd5dfb410e01b71ceb4226ce3",
+      "bytes": 28208
+    },
+    {
+      "path": "src/features/pivot/pivotData.ts",
+      "sha256": "4e0e8e9a47fc5251909390daa9c623d7ab6f628d9b3616f985382b1d4bc5178d",
+      "bytes": 14066
+    },
+    {
+      "path": "src/features/pivot/types.ts",
+      "sha256": "6a9bd87fd23ba7b12d9daeb58813a0bc32ab0c6fde1e952aa8c1311c64f89b6b",
+      "bytes": 1761
+    },
+    {
+      "path": "src/features/runs/RunsPanel.tsx",
+      "sha256": "7feafcd099fd5a829df0446a8c5f1ea768e5db4ca1fb4b53c00a1a091ce58928",
+      "bytes": 24761
+    },
+    {
+      "path": "src/features/script-runner/ScriptRunnerView.tsx",
+      "sha256": "96073307cc142b7397bc3c8c22befe419521c634b2931e9b80d5b100567987f0",
+      "bytes": 15562
+    },
+    {
+      "path": "src/features/script-runner/useScriptRunner.ts",
+      "sha256": "229afb5d847f5853294aae780c20b6549b1a860a198697e9c5debae900a67a8f",
+      "bytes": 6537
+    },
+    {
+      "path": "src/features/settings/SettingsView.tsx",
+      "sha256": "db9c66a4793d79356ee371d838adbfbb7522d24605526bf24029cbeec25c5fab",
+      "bytes": 84661
+    },
+    {
+      "path": "src/features/settings/components/SettingItem.tsx",
+      "sha256": "adb140b2354b5bd7d007d6805bae5bdfc1be6997a2f8bdda88ef6d8ebc763290",
+      "bytes": 9519
+    },
+    {
+      "path": "src/features/settings/providerMap.ts",
+      "sha256": "6a613e8add5bb65c5ffe7f23770c7721c839ce0082759a66da06784ed5738ddc",
+      "bytes": 4625
+    },
+    {
+      "path": "src/features/tool-catalog/ToolAndSkillPanel.tsx",
+      "sha256": "7d90914e79d1db439156fb24e433078657ef2eface59539c4db53bfdf0a779fd",
+      "bytes": 16667
+    },
+    {
+      "path": "src/i18n/en.ts",
+      "sha256": "4691b03984a0fe50f754e43af7a4651ff6923bea091a7eae7a834209e219165a",
+      "bytes": 23051
+    },
+    {
+      "path": "src/i18n/index.ts",
+      "sha256": "7e069e3acee0ddc395929870829a1ef76de5b2485d8920da99ada772a8289bd2",
+      "bytes": 1218
+    },
+    {
+      "path": "src/i18n/zh.ts",
+      "sha256": "28c7822b0e571bcd61ae8c79000f35195cc63babd96003647f95aa10b629cf24",
+      "bytes": 22909
+    },
+    {
+      "path": "src/layouts/MainLayout.tsx",
+      "sha256": "64d5e4cbe4b1b12b527b929e21fbd8a01919558d6b1982af758525ab19e2709a",
+      "bytes": 20699
+    },
+    {
+      "path": "src/layouts/Sidebar.tsx",
+      "sha256": "4fd6d9f32fdd19f9d4755d3fd8306b8f30ba86a8874fa502a71781fb3cbb2678",
+      "bytes": 4203
+    },
+    {
+      "path": "src/lib/monacoSetup.ts",
+      "sha256": "75ac6fc482fd5dc9f8d700690b9a36be1beaf4b5ba9026731262802e6a2c7df7",
+      "bytes": 3049
+    },
+    {
+      "path": "src/lib/utils.ts",
+      "sha256": "445f35c7b86654a0a12cfeb6c976eb14dfaed36be41b52289b6526856126d84e",
+      "bytes": 1223
+    },
+    {
+      "path": "src/main.tsx",
+      "sha256": "2ea6c45f7b53050bf8f58c4c6fb66155ad973a0472e18197ce981254e72e0018",
+      "bytes": 476
+    },
+    {
+      "path": "src/services/__tests__/chatMessageParts.test.ts",
+      "sha256": "03c2c0dbe088dfd32327e5f1be30d5fcf9583795db768de171b30702df4de430",
+      "bytes": 3536
+    },
+    {
+      "path": "src/services/__tests__/events.test.ts",
+      "sha256": "4f5db6d48b29e0b2ac89f97c5f96265187ea5d4b624adc35c58f6a16d23271b4",
+      "bytes": 3054
+    },
+    {
+      "path": "src/services/__tests__/pythonClient.test.ts",
+      "sha256": "52da1d2d665b11219fb5840d4fcb706f76faa5b55cf683dd0a30a38bf0839348",
+      "bytes": 10215
+    },
+    {
+      "path": "src/services/chatMessageParts.ts",
+      "sha256": "8a9b196ff4fc1ef79d90f396182145421c0617ada7d4ff1419060450c8286bd2",
+      "bytes": 1075
+    },
+    {
+      "path": "src/services/chatPersistence.ts",
+      "sha256": "922f11feb6cc53b77dfce32129282cc655875c25aa520e1c61ebc8dc41f3c6c0",
+      "bytes": 7220
+    },
+    {
+      "path": "src/services/commandBus.ts",
+      "sha256": "0d548f0ae0d665cc97fe702aecb028200edab3cddc77383560b874051220f4be",
+      "bytes": 7974
+    },
+    {
+      "path": "src/services/events.ts",
+      "sha256": "0f2d8c318dd5e8fcc407bf0ab8f693c2ecf7e3c67b264830ea6205a0aed4b03b",
+      "bytes": 5632
+    },
+    {
+      "path": "src/services/geo/GeoFileService.ts",
+      "sha256": "de4e67ba0564eedb9c2478036b8081442f1d6fc553cb0fa5ed89cd5e912c933f",
+      "bytes": 6405
+    },
+    {
+      "path": "src/services/geo/defaultStyles.ts",
+      "sha256": "b26c7430f805c7fcb63dad19b8082bf6c3af44eed5a22bc2c8c70b9ed8a4f97e",
+      "bytes": 2327
+    },
+    {
+      "path": "src/services/geo/geometry.ts",
+      "sha256": "fb40fc382ea2febaf4326617560e1e8919066008e85593e1dbdfeda5c1487076",
+      "bytes": 2035
+    },
+    {
+      "path": "src/services/geo/index.ts",
+      "sha256": "4ab4e185d150405b270c6666802a7567ae3544a993020fb6f5cb9c4262e92dbd",
+      "bytes": 1421
+    },
+    {
+      "path": "src/services/geo/layerDataRegistry.test.ts",
+      "sha256": "e7aaf429ed9274170dada0548ed84f7fa5a3294e868ee0c4a64927c26fe66600",
+      "bytes": 1683
+    },
+    {
+      "path": "src/services/geo/layerDataRegistry.ts",
+      "sha256": "6937be6b282fb337440f57ebcb9258dfc58068b5433a02c541280434eb878160",
+      "bytes": 3070
+    },
+    {
+      "path": "src/services/geo/parsers/csvParser.ts",
+      "sha256": "4cdf8bd9f77bd8d2ca5c902fe4450a14ab01b5f973e04deeeb5705b3dec17124",
+      "bytes": 6430
+    },
+    {
+      "path": "src/services/geo/parsers/geojsonParser.ts",
+      "sha256": "b5744b32bcb320c0925caf3b8ff416de311090d65778ca300cd8b74579f488ed",
+      "bytes": 3785
+    },
+    {
+      "path": "src/services/geo/parsers/geotiffParser.test.ts",
+      "sha256": "6bbecf7856461d99716a39918b00733cbed380e584dab0471e8cd5db2c128ce3",
+      "bytes": 1176
+    },
+    {
+      "path": "src/services/geo/parsers/geotiffParser.ts",
+      "sha256": "75994c15446c4569625206d0a0bd8aa3380cfc794fea454a876af34f96b1bed7",
+      "bytes": 23069
+    },
+    {
+      "path": "src/services/geo/parsers/index.ts",
+      "sha256": "332f2f11465b408dc2719bcc434f37574c9e73a4916dba64d8d9a8f0fdc1fdb3",
+      "bytes": 324
+    },
+    {
+      "path": "src/services/geo/parsers/kmlParser.ts",
+      "sha256": "e0f3e7ffac4fc1c605299049fb23644a17fb14f907dfcb5f48848669ade8fd92",
+      "bytes": 2966
+    },
+    {
+      "path": "src/services/geo/parsers/shapefileParser.ts",
+      "sha256": "60081830417a6b9004c84864f07ab20c75d60b276e2989040b0fd4b2b46c97d9",
+      "bytes": 4954
+    },
+    {
+      "path": "src/services/geo/rasterSourceRegistry.ts",
+      "sha256": "f3c538f1471c7a0720fb92ef42e858d6b0700925187178f87aa82fc06f5a6ac4",
+      "bytes": 969
+    },
+    {
+      "path": "src/services/geo/styleNormalization.ts",
+      "sha256": "b6fe161dd43ca7cd2deeeafc1f3c7102bd3ed64e8f327c9ab81cc85952f57fcb",
+      "bytes": 3182
+    },
+    {
+      "path": "src/services/geo/types.ts",
+      "sha256": "6a2cb6c4e93c35bf78bd897cd345a5aaa9ecf2ab998a476d594bbc7f2a608e02",
+      "bytes": 15174
+    },
+    {
+      "path": "src/services/layerPersistence.ts",
+      "sha256": "f66e560305188ef47e72f494cda95f754120b1afe092d217644f834344fdc587",
+      "bytes": 4447
+    },
+    {
+      "path": "src/services/layoutPersistence.ts",
+      "sha256": "2d3f11c8497eb5714ebce372547a7cc2c345f0e6916938a7a6d3d9bea980835d",
+      "bytes": 3151
+    },
+    {
+      "path": "src/services/mapViewPersistence.ts",
+      "sha256": "a12c12d911b68b9cfdde5928a18a30fc72ab2ca1d40c22053ef9a17aaa493532",
+      "bytes": 2991
+    },
+    {
+      "path": "src/services/pythonClient.ts",
+      "sha256": "848b8a1ddbb475051eb2ec37d2ca07e18640e8936b5eb61bac787ccfd0ca2429",
+      "bytes": 12520
+    },
+    {
+      "path": "src/services/rpc/__tests__/dispatcher.test.ts",
+      "sha256": "0435df0038fa9ec753f516ca398aa41f5e79730d49e6c7451616b6aeac26983d",
+      "bytes": 4358
+    },
+    {
+      "path": "src/services/rpc/__tests__/errors.test.ts",
+      "sha256": "9302d68aeb66f3f3f8e6970532da255c17120bca8278539128a73d27cac963b4",
+      "bytes": 1728
+    },
+    {
+      "path": "src/services/rpc/__tests__/handlers.test.ts",
+      "sha256": "783b0c3fac630d4bf1801b70f4bcd7ddca7122f6858a0391aa9e8487e0b399e9",
+      "bytes": 13217
+    },
+    {
+      "path": "src/services/rpc/__tests__/idGen.test.ts",
+      "sha256": "19a3222d64bc3c7e9359c48353f884b7cb648cb664a3c79c8cabe6b8ca02f36d",
+      "bytes": 1333
+    },
+    {
+      "path": "src/services/rpc/__tests__/mapHandlers.test.ts",
+      "sha256": "98097822737b99d34b4127111b80a0fe8583fde3ceb9b55df76c0e52728dc3cc",
+      "bytes": 51374
+    },
+    {
+      "path": "src/services/rpc/dispatcher.ts",
+      "sha256": "24656a76c8f681bb4438add22afb58fcf17a115516c93c86e0ca6b3acbaf5d75",
+      "bytes": 4508
+    },
+    {
+      "path": "src/services/rpc/errors.ts",
+      "sha256": "36926cf2fb777120d3969bbbb4d3702aa0ab5d91cf8699182b1c8b9b07fbd707",
+      "bytes": 2899
+    },
+    {
+      "path": "src/services/rpc/handlers/_image_url.ts",
+      "sha256": "19eefa23b7b71ee87205e9fcf26eb34ab88b1b3bdb9fed0858da916c9065f525",
+      "bytes": 4297
+    },
+    {
+      "path": "src/services/rpc/handlers/_map_util.ts",
+      "sha256": "db918765dfb3f5c49a4d61bfe99eb7c1dd239e6f1759bfcd041391d46bc114f6",
+      "bytes": 3197
+    },
+    {
+      "path": "src/services/rpc/handlers/_util.ts",
+      "sha256": "8e0cae8e15aa194df39cb23ede0a8e8ef14f70dbabb92eef0b68ba57fc1fb0b1",
+      "bytes": 758
+    },
+    {
+      "path": "src/services/rpc/handlers/agent.ts",
+      "sha256": "272b1bee3ae1115368433c7d1cb738edfc82e6fb3d978171dfefd54e19e6a3f0",
+      "bytes": 3264
+    },
+    {
+      "path": "src/services/rpc/handlers/ask.ts",
+      "sha256": "f1f19a2ece13535238aed46cd77f1c4c327c24cbe9f13a382fb7b72e07f1cc7e",
+      "bytes": 2622
+    },
+    {
+      "path": "src/services/rpc/handlers/chat.ts",
+      "sha256": "465fc0157bb0b469ae8026b3ca4d5683c837c9ed985bd31e7c990cedfd923ccc",
+      "bytes": 8936
+    },
+    {
+      "path": "src/services/rpc/handlers/fs.ts",
+      "sha256": "fab25dd70b25b7d8485e4110a0a4cd7b8cf25b33211381b177ea7e87778fc670",
+      "bytes": 1201
+    },
+    {
+      "path": "src/services/rpc/handlers/layout.ts",
+      "sha256": "a4347618acb4b8134a057c681221bd0260482547c102cc24385f90667209ecab",
+      "bytes": 7177
+    },
+    {
+      "path": "src/services/rpc/handlers/map/export.ts",
+      "sha256": "c036673f843901956e76ede714cc74d1c9aacfc42fb44dbfd2bae05eda921625",
+      "bytes": 6309
+    },
+    {
+      "path": "src/services/rpc/handlers/map/layers.ts",
+      "sha256": "122d63bd286b92c1a1c45f470c1cb3d839da7a897885ce2f671337f78d716416",
+      "bytes": 10091
+    },
+    {
+      "path": "src/services/rpc/handlers/map/raster.ts",
+      "sha256": "b4625507acbe8378ac14d505223ceb0831b8ac196413adec848992af0634012d",
+      "bytes": 17922
+    },
+    {
+      "path": "src/services/rpc/handlers/map/shared.ts",
+      "sha256": "2433d5ec779d734ddc0fe8d5f8cb06bb89760a99d3a52a6e1cbac0c9a485dfee",
+      "bytes": 12783
+    },
+    {
+      "path": "src/services/rpc/handlers/map/style.ts",
+      "sha256": "9f9be16bc83e8987e8c6aeb5b83b5884f97a0fee5a7b62b8b8218a964b9b7c04",
+      "bytes": 25982
+    },
+    {
+      "path": "src/services/rpc/handlers/map/view.ts",
+      "sha256": "729518e57f7e44a4f07fcad3d8b4ebc5d699bd3b3f08255d800e0d65d071f24c",
+      "bytes": 6128
+    },
+    {
+      "path": "src/services/rpc/handlers/map.ts",
+      "sha256": "7be4b2f9fdbe706fc7b34299d26c984cb6c0b42f4ce9d40a6bed215c6fae1922",
+      "bytes": 686
+    },
+    {
+      "path": "src/services/rpc/handlers/register.ts",
+      "sha256": "f4e757d2e0791609bf00c0b2bc9493b0d20ad352900c86c07a4ff032c5eb2a7f",
+      "bytes": 1432
+    },
+    {
+      "path": "src/services/rpc/handlers/schemas.ts",
+      "sha256": "068962ced5cb824fa2f0149dfa8759ed4b303c7571a2d25f4866267e66ce82d9",
+      "bytes": 21791
+    },
+    {
+      "path": "src/services/rpc/idGen.ts",
+      "sha256": "4f2d889489802f7e9869c1ae494dbc48522a957c65c3c06fdd56a48a6a99b86c",
+      "bytes": 1658
+    },
+    {
+      "path": "src/services/rpc/index.ts",
+      "sha256": "a3c838ee8db157cad848ed20f823241a45d8edb5815ea2911d2e3d9dce533a58",
+      "bytes": 528
+    },
+    {
+      "path": "src/services/rpc/registry.ts",
+      "sha256": "3f0c2edb9f2313e6bfee810095516f76074d69144fe72b2c0e9e979e51c2e1c9",
+      "bytes": 1911
+    },
+    {
+      "path": "src/stores/approvalStore.ts",
+      "sha256": "80da36c904c085209896d7903eac89a96a285837edb36cbb00dd776ac4a223bd",
+      "bytes": 2210
+    },
+    {
+      "path": "src/stores/assetStore.ts",
+      "sha256": "be177da24f2aac46cf1eb769bc9d5fa676b59da2e6bf39a0d76d95b0cbf9e55a",
+      "bytes": 8387
+    },
+    {
+      "path": "src/stores/chatStore.ts",
+      "sha256": "99c56581d15567984a77120c6cf183fd6784dd53a08199a74f6710129627cf8e",
+      "bytes": 32841
+    },
+    {
+      "path": "src/stores/mapStore.test.ts",
+      "sha256": "50ba7c6ce0e57c790bc52d4e65f46aec952d78d5cf57e4644cabe6dfed6ba186",
+      "bytes": 2575
+    },
+    {
+      "path": "src/stores/mapStore.ts",
+      "sha256": "0616f50b538db95758d4e152d9bb717396f84cca138672d5a56e2294b3072d71",
+      "bytes": 16064
+    },
+    {
+      "path": "src/stores/pivotStore.ts",
+      "sha256": "159f0a8fb2ff970722cd9aa7af2f7a926b1254c04a1d157b1683973aedb96661",
+      "bytes": 573
+    },
+    {
+      "path": "src/stores/runsStore.ts",
+      "sha256": "684df25d9123d15161cce7abf049b6315e17f4f24024baeb617775e41b75c818",
+      "bytes": 10742
+    },
+    {
+      "path": "src/stores/settingsStore.ts",
+      "sha256": "95fdfea28e6aaa77e00328b6c89093994a2227563f28d82cb42f6eb55b5202d2",
+      "bytes": 5018
+    },
+    {
+      "path": "src/stores/v3/__tests__/stores.test.ts",
+      "sha256": "0d87b3d95a71068e2cef1aabf5db1aa99eec229c0b90af66fa6c7e06dac674d4",
+      "bytes": 3907
+    },
+    {
+      "path": "src/stores/v3/assetStore.ts",
+      "sha256": "e58094bd1061010631bccc3aa86399a305c66088a611d58f1b5d42d6184ebfed",
+      "bytes": 3009
+    },
+    {
+      "path": "src/stores/v3/index.ts",
+      "sha256": "b062f27fdec505183cb31e16c7d48026d2070d9d195bf6a45b8a00a97396ab0c",
+      "bytes": 465
+    },
+    {
+      "path": "src/stores/v3/projectStore.ts",
+      "sha256": "624cdacb9a19ed4ff27248e1325a235c0ffb570ccfe616c71037c3956cde775c",
+      "bytes": 1463
+    },
+    {
+      "path": "src/stores/v3/scriptStore.ts",
+      "sha256": "2da1c68107279674c7e27c57f736e8527cf187e43f16576f02fd99b3e59a284e",
+      "bytes": 2806
+    },
+    {
+      "path": "src/stores/viewStore.ts",
+      "sha256": "ddc96f559c7c11d333f48601f4143bc83967a604ad74269fa4e8a45d29e62bf9",
+      "bytes": 6627
+    },
+    {
+      "path": "src/theme/globals.css",
+      "sha256": "3c235722e29d6b1159332f30b4947db58b75fbeb030d82579e6ac6f511a1f45c",
+      "bytes": 16650
+    },
+    {
+      "path": "src/types/assets.d.ts",
+      "sha256": "4e96f7b2174f8f590e381481985dbe44462ea6de1b67c4170b8c12cf6b5e5c6f",
+      "bytes": 438
+    },
+    {
+      "path": "src/types/chat.ts",
+      "sha256": "509da7bddeb2f72a44cce83dbaccc3cb12f18d15e8337231eb7e4a13ffc2a3a2",
+      "bytes": 5475
+    },
+    {
+      "path": "src/types/electron.d.ts",
+      "sha256": "53c24752517d03c0898c041b2627c54eee4472da03314ca779e0f41472303f0f",
+      "bytes": 4469
+    },
+    {
+      "path": "src/types/protocol.ts",
+      "sha256": "f0fb3168b62059d1690b23728ef737f76c77bc2321bfa05e52b689278896ebac",
+      "bytes": 5026
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "sha256": "7fb391c68c48730f5e72203c709bab5278ecc73210e22f784641d00d671dc408",
+      "bytes": 189
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "447ba5d73b425825a28a61f01e9e37fabe43df7cd5eeb38d3435edd28b674e89",
+      "bytes": 783
+    },
+    {
+      "path": "tsconfig.node.json",
+      "sha256": "4ea02ac4dacd81f8349ed4d8649f7c434e29046ba38b503fdff666c033eb00b3",
+      "bytes": 481
+    },
+    {
+      "path": "tsconfig.stage1.json",
+      "sha256": "348eb6f5243e9e813304db2262cf36b5ffa5d86a762ee1149a4c346f4d6ec55f",
+      "bytes": 262
+    },
+    {
+      "path": "vite.config.ts",
+      "sha256": "744b401e21d49e0d6ac34c7a5f20b6cf6ea85cac9f0d6029b9ec64101b96e9a0",
+      "bytes": 1312
+    },
+    {
+      "path": "vitest.config.ts",
+      "sha256": "cde51f158361c600482a36da2f6c814e1590149e1740f48ecf617cfd714ae9d9",
+      "bytes": 510
+    }
+  ]
+}

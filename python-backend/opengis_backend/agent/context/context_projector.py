@@ -23,10 +23,6 @@ _MEMORY_REQUIRED_RE = re.compile(
     r"(报告|学术|论文|分析|统计|workflow|工作流|继续|上次|之前|数据|文件|csv|geojson|shp|gpkg|report|analysis)",
     re.IGNORECASE,
 )
-_FAILURE_CONTEXT_RE = re.compile(
-    r"(失败|报错|错误|不对|不生效|没变|无法|不能|修|fix|repair|failed|error|wrong)",
-    re.IGNORECASE,
-)
 
 
 def is_short_scoped_map_request(user_message: str) -> bool:
@@ -47,15 +43,13 @@ class ContextProjector:
         if not self.workspace_path:
             return ""
         if is_short_scoped_map_request(user_message):
-            if not _FAILURE_CONTEXT_RE.search(user_message or ""):
-                return ""
             failure_lessons = FailureMemoryProjector(self.workspace_path).project(user_message, limit=3)
             if failure_lessons:
                 return (
-                    "Relevant failure lessons for this scoped map/UI request:\n"
+                    "Relevant learned failure lessons for this scoped map/UI request:\n"
                     f"{_compact_text(failure_lessons, 600)}"
                 )
-            return ""
+            return "Project memory intentionally hidden for this scoped map request."
 
         # touch=False: projecting memory into the prompt must not mutate
         # last_used_at, otherwise the next retrieval reorders and the injected

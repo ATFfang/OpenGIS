@@ -120,6 +120,11 @@ def tool(
     return decorator
 
 
+def get_registered_tool(name: str) -> RegisteredTool | None:
+    """Look up a registered tool by its model-facing name."""
+    return _registry.get(name)
+
+
 class ToolRegistry:
     """Manages executable tool discovery, registration, and execution."""
 

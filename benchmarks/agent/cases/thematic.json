@@ -1,0 +1,573 @@
+{
+  "schemaVersion": 1,
+  "group": "thematic",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "thematic-01",
+      "group": "thematic",
+      "title": "set_categorized_style sets the categorized renderer config",
+      "turns": [
+        "按 category 字段给 poi 图层设置分类样式"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "set_categorized_style",
+              "arguments": {
+                "layer_id": "poi",
+                "field": "category"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已按 category 设置分类样式。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "renderer",
+          "kind": "store",
+          "path": "layer:poi.style.renderType",
+          "value": "categorized"
+        },
+        {
+          "id": "field",
+          "kind": "store",
+          "path": "layer:poi.style.categorized.field",
+          "value": "category"
+        },
+        {
+          "id": "max",
+          "kind": "store",
+          "path": "layer:poi.style.categorized.maxCategories",
+          "value": 10
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "set_categorized_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "set_layer_renderer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "set_basemap"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-6.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-6.geojson",
+      "keyPath": true
+    },
+    {
+      "schemaVersion": 1,
+      "id": "thematic-02",
+      "group": "thematic",
+      "title": "set_graduated_style creates a 3-class quantile renderer",
+      "turns": [
+        "用 value 字段给 poi 做 3 级分级设色，方法用 quantile"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "set_graduated_style",
+              "arguments": {
+                "layer_id": "poi",
+                "field": "value",
+                "method": "quantile",
+                "classes": 3,
+                "palette": "viridis"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已设置 3 级分级设色。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "renderer",
+          "kind": "store",
+          "path": "layer:poi.style.renderType",
+          "value": "graduated"
+        },
+        {
+          "id": "field",
+          "kind": "store",
+          "path": "layer:poi.style.graduated.field",
+          "value": "value"
+        },
+        {
+          "id": "classes",
+          "kind": "store",
+          "path": "layer:poi.style.graduated.classes",
+          "value": 3
+        },
+        {
+          "id": "method",
+          "kind": "store",
+          "path": "layer:poi.style.graduated.method",
+          "value": "quantile"
+        },
+        {
+          "id": "paletteLen",
+          "kind": "store",
+          "path": "layer:poi.style.graduated.palette",
+          "op": "len",
+          "value": 3
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "set_graduated_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "set_layer_renderer",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "set_basemap"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-6.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-6.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "thematic-03",
+      "group": "thematic",
+      "title": "update_layer_style sets fill opacity 0 on a polygon layer",
+      "turns": [
+        "把 zones 图层的透明度设为 0"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "update_layer_style",
+              "arguments": {
+                "layer_id": "zones",
+                "opacity": 0
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "zones 已完全透明。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "fillOpacity",
+          "kind": "store",
+          "path": "layer:zones.style.fillOpacity",
+          "value": 0
+        },
+        {
+          "id": "renderer",
+          "kind": "store",
+          "path": "layer:zones.style.renderType",
+          "value": "fill"
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "update_layer_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/polygons-2.geojson",
+            "layer_id": "zones",
+            "name": "Zones"
+          }
+        ]
+      },
+      "fixture": "fixtures/polygons-2.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "thematic-04",
+      "group": "thematic",
+      "title": "set_layer_label stores label field and font size in the style",
+      "turns": [
+        "给 poi 图层用 name 字段显示标注，字号 14"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "set_layer_label",
+              "arguments": {
+                "layer_id": "poi",
+                "field": "name",
+                "font_size": 14
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已为 poi 设置 name 标注。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "field",
+          "kind": "store",
+          "path": "layer:poi.style.label.field",
+          "value": "name"
+        },
+        {
+          "id": "size",
+          "kind": "store",
+          "path": "layer:poi.style.label.fontSize",
+          "value": 14
+        },
+        {
+          "id": "renderer",
+          "kind": "store",
+          "path": "layer:poi.style.renderType",
+          "value": "circle"
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "set_layer_label",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-6.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-6.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "thematic-05",
+      "group": "thematic",
+      "title": "set_layer_filter stores an attribute filter on the layer style",
+      "turns": [
+        "给 poi 应用过滤，只显示 rating 大于等于 4.5 的要素"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "set_layer_filter",
+              "arguments": {
+                "layer_id": "poi",
+                "attribute_filter": [
+                  {
+                    "field": "rating",
+                    "op": ">=",
+                    "value": 4.5
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已应用 rating >= 4.5 的过滤。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "hasFilter",
+          "kind": "store",
+          "path": "layer:poi.style.filter",
+          "op": "notNull",
+          "value": true
+        },
+        {
+          "id": "filter0",
+          "kind": "store",
+          "path": "layer:poi.style.filter.attribute[0].field",
+          "value": "rating"
+        },
+        {
+          "id": "op0",
+          "kind": "store",
+          "path": "layer:poi.style.filter.attribute[0].op",
+          "value": ">="
+        },
+        {
+          "id": "v0",
+          "kind": "store",
+          "path": "layer:poi.style.filter.attribute[0].value",
+          "value": 4.5
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "set_layer_filter",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-6.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-6.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "thematic-06",
+      "group": "thematic",
+      "title": "highlight_features creates the highlight overlay layer",
+      "turns": [
+        "高亮 poi 中 category 为 C 的要素"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "highlight_features",
+              "arguments": {
+                "layer_id": "poi",
+                "attribute_filter": [
+                  {
+                    "field": "category",
+                    "op": "=",
+                    "value": "C"
+                  }
+                ],
+                "name": "C highlights"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已生成高亮图层 highlight_poi。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "poi",
+            "highlight_poi"
+          ]
+        },
+        {
+          "id": "count",
+          "kind": "store",
+          "path": "layer:highlight_poi.data.featureCount",
+          "value": 2
+        },
+        {
+          "id": "dynamic",
+          "kind": "store",
+          "path": "layer:highlight_poi.meta.dynamic.highlight",
+          "value": true
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "highlight_features",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "result",
+          "kind": "toolResult",
+          "name": "highlight_features",
+          "contains": "\"feature_count\": 2"
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "remove_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-6.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-6.geojson"
+    }
+  ]
+}

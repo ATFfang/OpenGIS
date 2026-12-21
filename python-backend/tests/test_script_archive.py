@@ -43,31 +43,5 @@ class ScriptArchiveTests(unittest.TestCase):
             self.assertEqual(len(index_lines), 1)
             self.assertEqual(json.loads(index_lines[0])["script_path"], str(path))
 
-    def test_workflow_run_uses_dedicated_script_folder(self) -> None:
-        with TemporaryDirectory() as tmp:
-            archive = ScriptArchive.for_run(
-                workspace_path=tmp,
-                run_id="wf987",
-                workflow_name="上海 饮品店/空间分析",
-            )
-
-            self.assertEqual(
-                archive.script_dir,
-                Path(tmp).resolve() / "script" / "workflows" / "上海-饮品店-空间分析-wf987",
-            )
-
-            path = archive.write_step(
-                step=1,
-                code="print('workflow')",
-                user_message="运行工作流",
-                metadata={"loop_kind": "workflow", "workflow": {"name": "上海 饮品店/空间分析"}},
-            )
-
-            self.assertEqual(path.parent, archive.script_dir)
-            metadata = json.loads(path.with_suffix(".metadata.json").read_text(encoding="utf-8"))
-            self.assertEqual(metadata["loop_kind"], "workflow")
-            self.assertEqual(metadata["workflow"]["name"], "上海 饮品店/空间分析")
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -141,3 +141,8 @@ python-backend/pytest_out.txt
 
 # Local experiments / external repos
 local/
+
+# ===== T1 agent benchmarks =====
+bench-results/
+.bench-tools/
+benchmarks/agent/fixtures/generated/

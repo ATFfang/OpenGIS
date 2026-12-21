@@ -1,3 +1,4 @@
+import { scatterFillColor, scatterPoints } from '@/features/map/engine/DeckLayerManager';
 /**
  * Map handler contract tests.
  *
@@ -15,7 +16,8 @@ import { Dispatcher } from '../dispatcher';
 import { HandlerRegistry } from '../registry';
 import { registerAllHandlers } from '../handlers/register';
 import type { JsonRpcRequest } from '@/types/protocol';
-import { useMapStore } from '@/stores/mapStore';
+import { restoreMapRasterSources, useMapStore } from '@/stores/mapStore';
+import { loadLayers } from '@/services/layerPersistence';
 import { useAssetStore } from '@/stores/assetStore';
 import { mapEngine } from '@/features/map/engine/MapEngine';
 import { BUILTIN_BASEMAPS } from '@/services/geo';
@@ -68,6 +70,33 @@ const SAMPLE_FC = {
     },
   ],
 } as const;
+
+describe('rpc.ui.map.add_layer', () => {
+  beforeEach(resetStore);
+
+  it('reads GeoJSON once and applies appearance while preserving the agent id', async () => {
+    const win = (globalThis as any).window;
+    const previous = win.electronAPI;
+    const readFile = vi.fn(async () => ({ success: true, content: JSON.stringify(SAMPLE_FC) }));
+    win.electronAPI = {readFile};
+    try {
+      const d = makeDispatcher();
+      const response = await d.handleRequest(req('rpc.ui.map.add_layer', {
+        path: '/tmp/points.geojson', layer_id: 'poi', name: 'POI',
+        appearance: {point_size: 5, opacity: 0, color: '#112233'},
+      }));
+      expect(response).toMatchObject({result: {
+        layer_id: 'poi', feature_count: 3, geometry_type: 'Point', name: 'POI',
+      }});
+      expect(readFile).toHaveBeenCalledTimes(1);
+      expect(useMapStore.getState().getLayerById('poi')?.style).toMatchObject({
+        radius: 5, opacity: 0, color: '#112233',
+      });
+    } finally {
+      win.electronAPI = previous;
+    }
+  });
+});
 
 describe('rpc.ui.map.add_layer_from_geojson', () => {
   beforeEach(resetStore);
@@ -200,427 +229,6 @@ describe('rpc.ui.map.add_layer_from_geojson', () => {
     );
     expect(resp).toMatchObject({ error: { code: -32602 } });
     expect(useMapStore.getState().layers).toHaveLength(0);
-  });
-});
-
-describe('rpc.ui.map.dynamic_layer_update', () => {
-  beforeEach(resetStore);
-
-  it('upserts a worker-driven layer and keeps dynamic metadata runtime-only', async () => {
-    const d = makeDispatcher();
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        worker_id: 'worker_1',
-        worker_name: 'ticker',
-        sequence: 1,
-        style: {
-          type: 'circle',
-          paint: { 'circle-color': '#22c55e', 'circle-radius': 7 },
-        },
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_points',
-        feature_count: 3,
-        geometry_type: 'Point',
-        sequence: 1,
-      },
-    });
-    const layer = useMapStore.getState().getLayerById('live_points');
-    expect(layer?.meta.dynamic).toMatchObject({
-      workerId: 'worker_1',
-      workerName: 'ticker',
-      sequence: 1,
-    });
-    expect(layer?.style.color).toBe('#22c55e');
-    expect(layer?.style.radius).toBe(7);
-  });
-
-  it('normalizes worker shorthand paint keys on dynamic updates', async () => {
-    const d = makeDispatcher();
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        sequence: 1,
-        style: {
-          type: 'circle',
-          'circle-color': '#ef4444',
-          'circle-radius': 11,
-          'circle-opacity': 0.65,
-          'circle-stroke-color': '#111827',
-          'circle-stroke-width': 2,
-        },
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_points',
-        feature_count: 3,
-        geometry_type: 'Point',
-      },
-    });
-    const layer = useMapStore.getState().getLayerById('live_points');
-    expect(layer?.style.color).toBe('#ef4444');
-    expect(layer?.style.radius).toBe(11);
-    expect(layer?.style.opacity).toBe(0.65);
-    expect(layer?.style.strokeColor).toBe('#111827');
-    expect(layer?.style.strokeWidth).toBe(2);
-  });
-
-  it('keeps data-driven paint expressions from worker dynamic styles', async () => {
-    const d = makeDispatcher();
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        sequence: 1,
-        style: {
-          type: 'circle',
-          'circle-color': ['get', 'color'],
-          'circle-radius': 9,
-        },
-      }),
-    );
-
-    const layer = useMapStore.getState().getLayerById('live_points');
-    expect(layer?.style.color).toEqual(['get', 'color']);
-    expect(layer?.style.radius).toBe(9);
-  });
-
-  it('immediately syncs dynamic updates to the live map source when the map is ready', async () => {
-    const d = makeDispatcher();
-    const triggerRepaint = vi.fn();
-    const getMap = vi.spyOn(mapEngine, 'getMap').mockReturnValue({
-      isStyleLoaded: () => true,
-      triggerRepaint,
-    } as any);
-    const syncLayer = vi.spyOn(mapEngine, 'syncLayer').mockImplementation(() => {});
-    const setLayerVisibility = vi.spyOn(mapEngine, 'setLayerVisibility').mockImplementation(() => {});
-    const updateLayerPaint = vi.spyOn(mapEngine, 'updateLayerPaint').mockImplementation(() => {});
-
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        sequence: 1,
-      }),
-    );
-
-    expect(syncLayer).toHaveBeenCalledWith(expect.objectContaining({ id: 'live_points' }));
-    expect(setLayerVisibility).toHaveBeenCalledWith('live_points', true);
-    expect(updateLayerPaint).toHaveBeenCalledWith(expect.objectContaining({ id: 'live_points' }));
-    expect(triggerRepaint).toHaveBeenCalled();
-
-    getMap.mockRestore();
-    syncLayer.mockRestore();
-    setLayerVisibility.mockRestore();
-    updateLayerPaint.mockRestore();
-  });
-
-  it('skips stale sequence frames', async () => {
-    const d = makeDispatcher();
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        sequence: 2,
-      }),
-    );
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: {
-          type: 'FeatureCollection',
-          features: [],
-        },
-        sequence: 1,
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_points',
-        skipped: true,
-        reason: 'stale_sequence',
-      },
-    });
-    expect(useMapStore.getState().getLayerById('live_points')?.data.kind).toBe('vector');
-    const data = useMapStore.getState().getLayerById('live_points')?.data as any;
-    expect(data.featureCount).toBe(3);
-  });
-
-  it('accepts lower sequence after the worker process generation changes', async () => {
-    const d = makeDispatcher();
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        worker_id: 'worker_1',
-        worker_started_at: 100,
-        sequence: 203,
-      }),
-    );
-
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              id: 'fresh',
-              geometry: { type: 'Point', coordinates: [121.5, 31.2] },
-              properties: { status: 'restarted' },
-            },
-          ],
-        },
-        worker_id: 'worker_1',
-        worker_started_at: 200,
-        sequence: 1,
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_points',
-        feature_count: 1,
-        sequence: 1,
-      },
-    });
-    const layer = useMapStore.getState().getLayerById('live_points')!;
-    expect(layer.meta.dynamic?.workerStartedAt).toBe(200);
-    expect(layer.data.kind).toBe('vector');
-    if (layer.data.kind !== 'vector') throw new Error('expected vector');
-    expect(layer.data.geojson.features[0].id).toBe('fresh');
-  });
-
-  it('skips updates from another workspace', async () => {
-    useAssetStore.setState({ workspacePath: '/workspace/current' });
-    const d = makeDispatcher();
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: SAMPLE_FC,
-        workspace_path: '/workspace/other',
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_points',
-        skipped: true,
-        reason: 'workspace_mismatch',
-      },
-    });
-    expect(useMapStore.getState().layers).toHaveLength(0);
-  });
-
-  it('applies diff updates against stable feature ids', async () => {
-    const d = makeDispatcher();
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        mode: 'full',
-        layer_id: 'live_points',
-        name: 'Live Points',
-        geojson: {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              id: 'a',
-              geometry: { type: 'Point', coordinates: [116.4, 39.9] },
-              properties: { value: 1, keep: true },
-            },
-            {
-              type: 'Feature',
-              id: 'b',
-              geometry: { type: 'Point', coordinates: [116.5, 40.0] },
-              properties: { value: 2 },
-            },
-          ],
-        },
-        sequence: 1,
-      }),
-    );
-
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        mode: 'diff',
-        layer_id: 'live_points',
-        diff: {
-          remove: ['b'],
-          add: [
-            {
-              type: 'Feature',
-              id: 'c',
-              geometry: { type: 'Point', coordinates: [116.6, 40.1] },
-              properties: { value: 3 },
-            },
-          ],
-          update: [
-            {
-              id: 'a',
-              newGeometry: { type: 'Point', coordinates: [117, 41] },
-              removeProperties: ['keep'],
-              addOrUpdateProperties: [{ key: 'value', value: 10 }],
-            },
-          ],
-        },
-        sequence: 2,
-        schema_changed: false,
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_points',
-        feature_count: 2,
-        mode: 'diff',
-        updateable: true,
-      },
-    });
-    const layer = useMapStore.getState().getLayerById('live_points')!;
-    expect(layer.meta.dynamic?.mode).toBe('diff');
-    expect(layer.meta.dynamic?.updateable).toBe(true);
-    expect(layer.data.kind).toBe('vector');
-    if (layer.data.kind !== 'vector') throw new Error('expected vector');
-    expect(layer.data.runtimeDiff).toMatchObject({
-      remove: ['b'],
-    });
-    expect(layer.data.geojson.features.map((f) => f.id).sort()).toEqual(['a', 'c']);
-    const updated = layer.data.geojson.features.find((f) => f.id === 'a')!;
-    expect(updated.geometry.coordinates).toEqual([117, 41]);
-    expect(updated.properties).toEqual({ value: 10 });
-  });
-
-  it('accepts full GeoJSON Features in diff.update using properties.id', async () => {
-    const d = makeDispatcher();
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        mode: 'full',
-        layer_id: 'live_vehicles',
-        name: 'Live Vehicles',
-        geojson: {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              geometry: { type: 'Point', coordinates: [121.47, 31.23] },
-              properties: { id: 'ind_0099', speed: 12, status: 'old' },
-            },
-          ],
-        },
-        sequence: 1,
-      }),
-    );
-
-    const resp = await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        mode: 'diff',
-        layer_id: 'live_vehicles',
-        diff: {
-          update: [
-            {
-              type: 'Feature',
-              geometry: { type: 'Point', coordinates: [121.5, 31.25] },
-              properties: { id: 'ind_0099', speed: 18, status: 'moving' },
-            },
-          ],
-        },
-        sequence: 2,
-        schema_changed: false,
-      }),
-    );
-
-    expect(resp).toMatchObject({
-      result: {
-        layer_id: 'live_vehicles',
-        feature_count: 1,
-        mode: 'diff',
-        updateable: true,
-      },
-    });
-    const layer = useMapStore.getState().getLayerById('live_vehicles')!;
-    expect(layer.data.kind).toBe('vector');
-    if (layer.data.kind !== 'vector') throw new Error('expected vector');
-    expect(layer.data.geojson.features).toHaveLength(1);
-    expect(layer.data.geojson.features[0].id).toBe('ind_0099');
-    expect(layer.data.geojson.features[0].geometry.coordinates).toEqual([121.5, 31.25]);
-    expect(layer.data.geojson.features[0].properties).toEqual({
-      id: 'ind_0099',
-      speed: 18,
-      status: 'moving',
-    });
-    expect(layer.data.runtimeDiff?.update?.[0]).toMatchObject({
-      id: 'ind_0099',
-      newGeometry: { type: 'Point', coordinates: [121.5, 31.25] },
-      removeAllProperties: true,
-    });
-  });
-
-  it('upserts missing full GeoJSON Features from diff.update as adds', async () => {
-    const d = makeDispatcher();
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        mode: 'full',
-        layer_id: 'live_vehicles',
-        name: 'Live Vehicles',
-        geojson: {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              geometry: { type: 'Point', coordinates: [121.47, 31.23] },
-              properties: { id: 'ind_0001', speed: 8 },
-            },
-          ],
-        },
-        sequence: 1,
-      }),
-    );
-
-    await d.handleRequest(
-      req('rpc.ui.map.dynamic_layer_update', {
-        mode: 'diff',
-        layer_id: 'live_vehicles',
-        diff: {
-          update: [
-            {
-              type: 'Feature',
-              geometry: { type: 'Point', coordinates: [121.51, 31.26] },
-              properties: { id: 'ind_0002', speed: 21 },
-            },
-          ],
-        },
-        sequence: 2,
-        schema_changed: false,
-      }),
-    );
-
-    const layer = useMapStore.getState().getLayerById('live_vehicles')!;
-    expect(layer.data.kind).toBe('vector');
-    if (layer.data.kind !== 'vector') throw new Error('expected vector');
-    expect(layer.data.geojson.features.map((feature) => feature.id).sort()).toEqual(['ind_0001', 'ind_0002']);
-    expect(layer.data.runtimeDiff?.add?.[0]).toMatchObject({
-      id: 'ind_0002',
-      geometry: { type: 'Point', coordinates: [121.51, 31.26] },
-    });
   });
 });
 
@@ -793,6 +401,53 @@ describe('rpc.ui.map.set_layer_style', () => {
       }),
     );
   }
+
+  it('applies Pi appearance changes in a single store commit and preserves zero values', async () => {
+    const d = makeDispatcher();
+    await addL(d, 'points');
+    let commits = 0;
+    const unsubscribe = useMapStore.subscribe(() => { commits++; });
+    try {
+      const response = await d.handleRequest(req('rpc.ui.map.update_layer_style', {
+        layer_id: 'points', color: '#112233', point_size: 7, opacity: 0, visible: false,
+      }));
+      expect(response).toMatchObject({ result: {
+        success: true, visible: false, applied: { color: '#112233', radius: 7, opacity: 0 },
+      } });
+      expect(commits).toBe(1);
+      expect(useMapStore.getState().getLayerById('points')?.visible).toBe(false);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('rejects invalid changes before hiding a layer', async () => {
+    const d = makeDispatcher();
+    await addL(d, 'points');
+    const before = useMapStore.getState().getLayerById('points');
+    for (const patch of [{opacity: 2}, {point_size: -1}, {color: 'invalid-color'}]) {
+      const response = await d.handleRequest(req('rpc.ui.map.update_layer_style', {
+        layer_id: 'points', visible: false, ...patch,
+      }));
+      expect(response).toMatchObject({error: {code: -32602}});
+      expect(useMapStore.getState().getLayerById('points')).toBe(before);
+    }
+  });
+
+  it.each([
+    ['LineString', [[0, 0], [1, 1]], {strokeColor: '#334455', strokeWidth: 3, opacity: 0.4}],
+    ['Polygon', [[[0, 0], [1, 0], [1, 1], [0, 0]]], {color: '#334455', fillOpacity: 0.4, strokeWidth: 3}],
+  ])('resolves %s appearance using live geometry', async (type, coordinates, expected) => {
+    const d = makeDispatcher();
+    await d.handleRequest(req('rpc.ui.map.add_layer_from_geojson', {
+      layer_id: 'features', name: 'features',
+      geojson: {type: 'FeatureCollection', features: [{type: 'Feature', properties: {}, geometry: {type, coordinates}}]},
+    }));
+    const response = await d.handleRequest(req('rpc.ui.map.update_layer_style', {
+      layer_id: 'features', color: '#334455', opacity: 0.4, line_width: 3,
+    }));
+    expect(response).toMatchObject({result: {applied: expected}});
+  });
 
   it('maps fill-color / fill-opacity into polygon fill style without changing outline opacity', async () => {
     const d = makeDispatcher();
@@ -1123,6 +778,119 @@ describe('rpc.ui.map semantic layer styling', () => {
         heightMultiplier: 2,
       },
     });
+  });
+
+  it('enables deck scatter and restores the prior point style', async () => {
+    const prepare = vi.spyOn(mapEngine, 'prepareDeck').mockResolvedValue(undefined);
+    try {
+      const dispatcher = makeDispatcher();
+      await dispatcher.handleRequest(req('rpc.ui.map.add_layer_from_geojson', {
+        layer_id: 'deck-test', name: 'Deck test', geojson: SAMPLE_FC,
+      }));
+      const before = useMapStore.getState().getLayerById('deck-test')!;
+      const response = await dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'deck-test', renderer: 'deck-scatter', scatter: { radiusPx: 7, color: '#f00' },
+      }));
+      expect(response).toMatchObject({ result: { renderer: 'deck-scatter', status: 'accepted' } });
+      expect(useMapStore.getState().getLayerById('deck-test')?.style).toMatchObject({
+        renderType: 'deck-scatter', radius: 7, color: '#ff0000',
+      });
+      await dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'deck-test', renderer: 'deck-scatter', scatter: { radiusPx: 9 },
+      }));
+      const categorized = await dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'deck-test', renderer: 'categorized',
+        categorized: { field: 'name', colors: { '天安门': '#ff0000' }, otherColor: '#00ff00' },
+      }));
+      expect(categorized).toMatchObject({ result: { renderer: 'deck-scatter' } });
+      const categoryLayer = useMapStore.getState().getLayerById('deck-test')!;
+      const [first, second] = scatterPoints(categoryLayer);
+      const categoryColor = scatterFillColor(categoryLayer);
+      if (typeof categoryColor !== 'function') throw new Error('Expected a category accessor');
+      expect(categoryColor(first).slice(0, 3)).toEqual([255, 0, 0]);
+      expect(categoryColor(second).slice(0, 3)).toEqual([0, 255, 0]);
+
+      const graduated = await dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'deck-test', renderer: 'graduated',
+        graduated: { field: 'score', method: 'manual', breaks: [2], palette: ['#0000ff', '#ff0000'] },
+      }));
+      expect(graduated).toMatchObject({ result: { renderer: 'deck-scatter' } });
+      const gradedLayer = useMapStore.getState().getLayerById('deck-test')!;
+      expect(gradedLayer.style.categorized).toBeUndefined();
+      const gradedColor = scatterFillColor(gradedLayer);
+      if (typeof gradedColor !== 'function') throw new Error('Expected a graduated accessor');
+      expect(gradedColor(first).slice(0, 3)).toEqual([0, 0, 255]);
+      expect(gradedColor(second).slice(0, 3)).toEqual([255, 0, 0]);
+      const restored = await dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'deck-test', renderer: 'deck-restore',
+      }));
+      expect(restored).toMatchObject({ result: { renderer: before.style.renderType } });
+      expect(useMapStore.getState().getLayerById('deck-test')?.style.color).toBe(before.style.color);
+      expect(useMapStore.getState().getLayerById('deck-test')?.style.radius).toBe(before.style.radius);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('sets the four deck aggregations and restores the original renderer', async () => {
+    const prepare = vi.spyOn(mapEngine, 'prepareDeck').mockResolvedValue(undefined);
+    const camera = vi.spyOn(mapEngine, 'setCamera');
+    try {
+      const dispatcher = makeDispatcher();
+      await dispatcher.handleRequest(req('rpc.ui.map.add_layer_from_geojson', {
+        name: 'Aggregation points', layer_id: 'bins', geojson: SAMPLE_FC,
+      }));
+      const set = (aggregation: object) => dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'bins', renderer: 'deck-aggregation', aggregation,
+      }));
+      expect(await set({ mode: 'grid', operation: 'mean' })).toHaveProperty('error');
+      expect(useMapStore.getState().getLayerById('bins')?.style.renderType).toBe('circle');
+      for (const mode of ['heatmap', 'heatmap-3d', 'hexagon', 'grid']) {
+        expect(await set({ mode, operation: 'mean', field: 'score', sizeM: 200 })).toMatchObject({
+          result: { renderer: 'deck-aggregation', aggregation: { mode, operation: 'mean', field: 'score', sizeM: 200 } },
+        });
+      }
+      expect(prepare).toHaveBeenCalledWith(true);
+      expect(camera).toHaveBeenCalledWith({ pitch: 50, duration: 450 });
+      await dispatcher.handleRequest(req('rpc.ui.map.set_layer_renderer', {
+        layer_id: 'bins', renderer: 'deck-restore',
+      }));
+      const restored = useMapStore.getState().getLayerById('bins')?.style;
+      expect(restored?.renderType).toBe('circle');
+      expect(restored?.deckAggregation).toBeUndefined();
+    } finally {
+      prepare.mockRestore();
+      camera.mockRestore();
+    }
+  });
+
+  it('selects a point backend at import and keeps the layer on deck startup failure', async () => {
+    const prepare = vi.spyOn(mapEngine, 'prepareDeck').mockResolvedValue(undefined);
+    try {
+      const dispatcher = makeDispatcher();
+      const add = (layer_id: string, point_renderer: string, geojson: unknown = SAMPLE_FC) =>
+        dispatcher.handleRequest(req('rpc.ui.map.add_layer_from_geojson', {
+          layer_id, name: layer_id, geojson, point_renderer,
+        }));
+      expect(await add('small', 'auto')).toMatchObject({
+        result: { renderer: 'circle', renderer_reason: 'small_point_layer' },
+      });
+      expect(prepare).not.toHaveBeenCalled();
+      expect(await add('explicit', 'deck-scatter')).toMatchObject({
+        result: { renderer: 'deck-scatter', renderer_reason: 'requested_deck' },
+      });
+      const large = { ...SAMPLE_FC, features: Array(100_000).fill(SAMPLE_FC.features[0]) };
+      expect(await add('large', 'auto', large)).toMatchObject({
+        result: { renderer: 'deck-scatter', renderer_reason: 'large_point_layer' },
+      });
+      prepare.mockRejectedValueOnce(new Error('WebGL2 unavailable'));
+      expect(await add('fallback', 'deck-scatter')).toMatchObject({
+        result: { renderer: 'circle', renderer_reason: 'deck_unavailable' },
+      });
+      expect(useMapStore.getState().getLayerById('fallback')).toBeDefined();
+    } finally {
+      prepare.mockRestore();
+    }
   });
 
   it('normalizes semantic color names and rejects invalid classification fields', async () => {
@@ -1593,6 +1361,21 @@ describe('rpc.ui.map.query_features', () => {
     expect(result.truncated).toBe(false);
   });
 
+  it('marks legacy preview data as incomplete without claiming a full match count', async () => {
+    const d = makeDispatcher();
+    await seedLayer(d, 'preview');
+    const layer = useMapStore.getState().getLayerById('preview')!;
+    if (layer.data.kind !== 'vector') throw new Error('expected vector layer');
+    useMapStore.getState().addLayer({ ...layer, data: { ...layer.data, sampled: true } });
+
+    const response = await d.handleRequest(req('rpc.ui.map.query_features', {
+      layer_id: 'preview', limit: 2,
+    }));
+    expect(response).toMatchObject({ result: {
+      total_matched: null, returned_count: 2, data_complete: false, truncated: true,
+    } });
+  });
+
   it('filters by attribute equality', async () => {
     const d = makeDispatcher();
     await seedLayer(d, 'L1');
@@ -1664,8 +1447,7 @@ describe('rpc.ui.map.query_features', () => {
       req('rpc.ui.map.query_features', { layer_id: 'L1', limit: 2 }),
     );
     const result = (resp as { result: { total_matched: number; truncated: boolean } }).result;
-    expect(result.total_matched).toBe(2);
-    expect(result.truncated).toBe(true);
+    expect(result).toMatchObject({ total_matched: 3, returned_count: 2, truncated: true, data_complete: true });
   });
 
   it('unknown layer_id → -32602', async () => {
@@ -1802,6 +1584,48 @@ describe('rpc.ui.map.add_layer', () => {
   });
 });
 
+describe('local tiled raster loading', () => {
+  beforeEach(resetStore);
+
+  it('uses tiles for a 300 MiB TIFF and re-registers it when reopening a saved workspace', async () => {
+    const path = '/workspace/large.tif';
+    const result = (id: string, tileUrl: string) => ({
+      info: { bbox: [1, 2, 3, 4], width: 4096, height: 4096, band_count: 3, crs: 'EPSG:32631' },
+      style: { mode: 'rgb', opacity: 1 },
+      raster_id: id, tileUrl,
+    });
+    const registerRaster = vi.fn()
+      .mockResolvedValueOnce(result('first', 'http://127.0.0.1:8765/first/{z}/{x}/{y}.png'))
+      .mockResolvedValueOnce(result('second', 'http://127.0.0.1:8766/second/{z}/{x}/{y}.png'));
+    const readFileAsBuffer = vi.fn();
+    const readFile = vi.fn();
+    const win = (globalThis as any).window;
+    const previous = win.electronAPI;
+    win.electronAPI = {
+      readFile, readFileAsBuffer, registerRaster,
+      getFileInfo: vi.fn().mockResolvedValue({ success: true, info: { size: 300 * 1024 * 1024 } }),
+    };
+    try {
+      expect(await makeDispatcher().handleRequest(req('rpc.ui.map.add_raster_from_file', {
+        layer_id: 'large', path, opacity: 0.6,
+      }))).toMatchObject({ result: { render_mode: 'tiles', raster_id: 'first' } });
+      expect(readFileAsBuffer).not.toHaveBeenCalled();
+      const saved = useMapStore.getState().layers;
+      readFile.mockResolvedValue({ success: true, content: JSON.stringify({ layers: saved }) });
+      const restored = await loadLayers('/workspace');
+      expect(restored[0].data).toMatchObject({ sourcePath: path, tileUrl: undefined, rasterId: undefined });
+      useMapStore.setState({ layers: restored });
+      await restoreMapRasterSources();
+      const layer = useMapStore.getState().getLayerById('large');
+      expect(layer?.data).toMatchObject({ rasterId: 'second', tileUrl: expect.stringContaining(':8766/') });
+      expect(layer?.style.opacity).toBe(0.6);
+      expect(registerRaster).toHaveBeenCalledTimes(2);
+    } finally {
+      win.electronAPI = previous;
+    }
+  });
+});
+
 describe('rpc.ui.map.add_raster_from_url', () => {
   beforeEach(resetStore);
 
@@ -1892,5 +1716,44 @@ describe('rpc.ui.map.add_raster_from_url', () => {
       opacity: 0.8,
     });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Pi desktop channel', () => {
+  beforeEach(resetStore);
+  it('authenticates one run, reuses map handlers and rejects unrelated IPC', async () => {
+    // Resolve the preload source at runtime without depending on generated
+    // Electron declarations from the separate Node tsconfig project.
+    const { openMapChannel, PiMapClient } = await vi.importActual<{
+      openMapChannel: NonNullable<Window['electronAPI']>['openMapChannel'];
+      PiMapClient: new () => {
+        request(endpoint: unknown, method: string, params: unknown): Promise<unknown>;
+        close(): void;
+      };
+    }>('@electron/agent/mapChannel');
+    const win = (globalThis as any).window;
+    const previous = win.electronAPI;
+    win.electronAPI = { openMapChannel };
+    const client = new PiMapClient();
+    const invalid = new PiMapClient();
+    try {
+      const response = await makeDispatcher().handleRequest(req('rpc.agent.open_map_channel'));
+      const endpoint = (response as any).result;
+      await expect(invalid.request({ ...endpoint, token: 'wrong' }, 'rpc.ui.map.list_layers', {})).rejects.toThrow();
+      await client.request(endpoint, 'rpc.ui.map.add_layer_from_geojson', {
+        layer_id: 'poi', name: 'POI', geojson: SAMPLE_FC,
+      });
+      await client.request(undefined, 'rpc.ui.map.update_layer_style', {
+        layer_id: 'poi', visible: false, opacity: 0,
+      });
+      expect(useMapStore.getState().getLayerById('poi')).toMatchObject({visible: false, style: {opacity: 0}});
+      await expect(client.request(undefined, 'rpc.ui.fs.refresh_assets', {})).rejects.toThrow('Unavailable');
+      await expect(client.request(undefined, 'rpc.ui.map.set_basemap', {})).rejects.toThrow('Unavailable');
+      await expect(client.request(undefined, 'rpc.ui.map.list_layers', {})).resolves.toMatchObject({ count: 1 });
+    } finally {
+      client.close();
+      invalid.close();
+      win.electronAPI = previous;
+    }
   });
 });

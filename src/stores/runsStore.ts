@@ -70,51 +70,12 @@ export interface RunSession {
 export interface RunLLMUsageRecord {
   run_id?: string
   usage?: Record<string, any>
-  prompt_cache?: Record<string, any>
   telemetry?: Record<string, any>
   request?: Record<string, any>
   ts?: string
 }
 
 export type AgentWorkStatus = 'queued' | 'running' | 'completed' | 'success' | 'error' | 'cancelled' | 'unknown'
-
-export interface AgentInboxItem {
-  id: string
-  prompt: string
-  conversation_id?: string | null
-  profile_name?: string | null
-  session_id?: string | null
-  run_id?: string | null
-  status: AgentWorkStatus
-  error?: string
-  created_at?: number
-  updated_at?: number
-  metadata?: Record<string, unknown>
-}
-
-export interface AgentQueueItem {
-  id: string
-  inbox_id: string
-  status: AgentWorkStatus
-  run_id?: string | null
-  workspace_path?: string | null
-  profile_name?: string | null
-  conversation_id?: string | null
-  error?: string
-  created_at?: number
-  updated_at?: number
-  metadata?: Record<string, unknown>
-}
-
-export interface PermissionRule {
-  id: string
-  tool: string
-  action: 'allow' | 'ask' | 'deny' | string
-  scope?: string
-  reason?: string
-  profile_name?: string | null
-  created_at?: number
-}
 
 export interface RunDetail extends RunSummary {
   steps: RunStep[]
@@ -180,27 +141,12 @@ interface RunsStore {
 
   /** 缓存的 run detail，按需懒加载 */
   details: Record<string, RunDetail | undefined>
-  inboxItems: AgentInboxItem[]
-  queueItems: AgentQueueItem[]
-  permissionRules: PermissionRule[]
-  controlLoading: boolean
 
   /** 从后端刷新 run 列表（可指定条数上限）。 */
   refresh: (limit?: number) => Promise<void>
-  refreshControlPlane: () => Promise<void>
-  processQueue: () => Promise<void>
-  retryQueueItem: (queueId: string) => Promise<void>
-  cancelQueueItem: (queueId: string) => Promise<void>
-  removePermissionRule: (ruleId: string) => Promise<void>
 
   /** 读某条 run 的完整 detail；命中缓存直接返回。 */
   getDetail: (runId: string, forceRefresh?: boolean) => Promise<RunDetail | null>
-
-  /** 撤回某个 run：reset 到该 run 的 pre_sha。 */
-  revertRun: (runId: string) => Promise<void>
-
-  /** 重跑：调 `rpc.runs.replay`，由后端读 meta 发起新的 chat.user_message。 */
-  replayRun: (runId: string) => Promise<void>
 }
 
 export const useRunsStore = create<RunsStore>((set, get) => ({
@@ -209,10 +155,6 @@ export const useRunsStore = create<RunsStore>((set, get) => ({
   loaded: false,
   error: null,
   details: {},
-  inboxItems: [],
-  queueItems: [],
-  permissionRules: [],
-  controlLoading: false,
 
   refresh: async (limit = 50) => {
     set({ isLoading: true, error: null })
@@ -239,74 +181,6 @@ export const useRunsStore = create<RunsStore>((set, get) => ({
     }
   },
 
-  refreshControlPlane: async () => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    set({ controlLoading: true })
-    try {
-      if (workspacePath) {
-        await pythonClient.send('rpc.agent.queue.resume', { workspace_path: workspacePath })
-      }
-      const [inboxRes, queueRes, rulesRes] = await Promise.all([
-        pythonClient.send<{ items: AgentInboxItem[] }>(
-          'rpc.agent.inbox.list',
-          { workspace_path: workspacePath, limit: 20 },
-        ),
-        pythonClient.send<{ items: AgentQueueItem[] }>(
-          'rpc.agent.queue.list',
-          { limit: 20 },
-        ),
-        workspacePath
-          ? pythonClient.send<{ rules: PermissionRule[] }>(
-            'rpc.agent.permissions.rules.list',
-            { workspace_path: workspacePath },
-          )
-          : Promise.resolve({ rules: [] }),
-      ])
-      set({
-        inboxItems: Array.isArray(inboxRes?.items) ? inboxRes.items : [],
-        queueItems: Array.isArray(queueRes?.items) ? queueRes.items : [],
-        permissionRules: Array.isArray(rulesRes?.rules) ? rulesRes.rules : [],
-        controlLoading: false,
-      })
-    } catch (e) {
-      console.warn('[runsStore] refreshControlPlane failed:', e)
-      set({ controlLoading: false })
-    }
-  },
-
-  processQueue: async () => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    await pythonClient.send(
-      'rpc.agent.queue.process',
-      { workspace_path: workspacePath, limit: 1 },
-      10 * 60 * 1000,
-    )
-    await get().refreshControlPlane()
-    await get().refresh()
-  },
-
-  retryQueueItem: async (queueId) => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    await pythonClient.send('rpc.agent.queue.retry', { queue_id: queueId, workspace_path: workspacePath })
-    await get().refreshControlPlane()
-  },
-
-  cancelQueueItem: async (queueId) => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    await pythonClient.send('rpc.agent.queue.cancel', { queue_id: queueId, workspace_path: workspacePath })
-    await get().refreshControlPlane()
-  },
-
-  removePermissionRule: async (ruleId) => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    if (!workspacePath) return
-    await pythonClient.send('rpc.agent.permissions.rules.remove', {
-      workspace_path: workspacePath,
-      rule_id: ruleId,
-    })
-    await get().refreshControlPlane()
-  },
-
   getDetail: async (runId, forceRefresh = false) => {
     const cached = get().details[runId]
     if (cached && !forceRefresh) return cached
@@ -324,25 +198,5 @@ export const useRunsStore = create<RunsStore>((set, get) => ({
       console.error('[runsStore] rpc.runs.get 失败:', e)
       return null
     }
-  },
-
-  revertRun: async (runId) => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    // revert 需要 shell out to git，给 2 min 上限
-    await pythonClient.send(
-      'rpc.workspace.revert_run',
-      { run_id: runId, workspace_path: workspacePath },
-      120_000,
-    )
-    // revert 本身不改动 runs 列表里任何字段，不用 refresh
-  },
-
-  replayRun: async (runId) => {
-    const workspacePath = useAssetStore.getState().workspacePath || undefined
-    await pythonClient.send(
-      'rpc.runs.replay',
-      { run_id: runId, workspace_path: workspacePath },
-      10 * 60 * 1000, // 同 chat.user_message 的 10 分钟
-    )
   },
 }))

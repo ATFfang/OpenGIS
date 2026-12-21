@@ -83,14 +83,29 @@ class SubprocessExecutorConfig:
 class SubprocessExecutorError(RuntimeError):
     """Wrapper for anything that breaks the IPC contract."""
 
+    code = "EXECUTION_ERROR"
+    state_lost = False
+
 
 class ChildDiedError(SubprocessExecutorError):
     """The child process exited before completing the requested operation."""
+
+    code = "CHILD_DIED"
+    state_lost = True
 
 
 class ExecTimeout(SubprocessExecutorError):
     """A single exec call exceeded ``config.exec_timeout``."""
 
+    code = "EXEC_TIMEOUT"
+    state_lost = True
+
+
+class ExecutionCancelled(SubprocessExecutorError):
+    """The owning run asked to stop executing Python."""
+
+    code = "CANCELLED"
+    state_lost = True
 
 # ─────────────────────────────────────────────────────────────────────
 # Executor
@@ -109,7 +124,7 @@ class SubprocessPythonExecutor:
 
     Lifecycle
     ---------
-    The child is spawned **lazily** on first use (first ``send_tools`` or
+    The child is spawned **lazily** on first use (first ``send_variables`` or
     first ``__call__``), and re-used across multiple ``__call__`` invocations
     for the same agent.run — so state (imports, dataframes, trained models)
     persists between steps just like in a Jupyter kernel.
@@ -135,20 +150,30 @@ class SubprocessPythonExecutor:
         # Tool registry. Key is the tool name as the LLM sees it;
         # value is the callable we invoke on RPC (a Tool forward, usually).
         self._tools: dict[str, Any] = {}
+        # Names the live child namespace was initialised with. When a warm
+        # pooled executor is re-leased for the same tool set, re-sending
+        # "init" would rebuild the namespace and silently drop variables.
+        self._initialized_tool_names: Optional[tuple[str, ...]] = None
         self._proc: Optional[subprocess.Popen] = None
         self._reader_thread: Optional[threading.Thread] = None
         # Messages coming from the child, except 'stdout' and 'stderr'
         # which we fan out to listeners immediately.
         self._msg_q: "queue.Queue[dict]" = queue.Queue()
         self._shutdown = threading.Event()
+        self._cancelled = threading.Event()
         self._async_loop: Optional[asyncio.AbstractEventLoop] = None
+        # One lock protects child creation, generation switches and teardown.
+        # Timeouts and cancellation may arrive from different threads.
+        self._lifecycle_lock = threading.RLock()
+        self._generation = 0
+        self._last_error: Optional[str] = None
 
     # ─────────────────────────────────────────────────────────────────────
     # Agent loop protocol
     # ─────────────────────────────────────────────────────────────────────
 
     def send_tools(self, tools: dict[str, Any]) -> None:
-        """Register tools and re-init the child with their names.
+        """Snapshot tools without starting Python for map-only or text runs.
 
         We snapshot callables here. The child doesn't see the tools
         themselves — it gets *names only* and receives values via
@@ -157,7 +182,15 @@ class SubprocessPythonExecutor:
         ``tools`` is a dict mapping tool name → callable.
         """
         self._tools = dict(tools)
-        self._ensure_child()
+        names = tuple(self._tools.keys())
+        if self._proc is not None and self._proc.poll() is None:
+            # Warm pooled interpreter with the same tool names: keep the
+            # namespace so variables from the previous turn survive.
+            if self._initialized_tool_names == names:
+                return
+            self._initialize_namespace()
+
+    def _initialize_namespace(self) -> None:
         self._send({
             "kind": "init",
             "tool_names": list(self._tools.keys()),
@@ -168,6 +201,7 @@ class SubprocessPythonExecutor:
         msg = self._expect({"init_ok"})
         if msg.get("kind") != "init_ok":
             raise SubprocessExecutorError(f"Unexpected init response: {msg!r}")
+        self._initialized_tool_names = tuple(self._tools.keys())
 
     def send_variables(self, variables: dict[str, Any]) -> None:
         """Inject named values into the child's globals.
@@ -175,24 +209,26 @@ class SubprocessPythonExecutor:
         Can be used to pre-seed state (for example an initial plan).
         We route each entry via ``set_var``.
         """
-        self._ensure_child()
-        for name, value in variables.items():
-            # Only JSON-serialisable values survive the pipe. Non-JSON
-            # values are dropped with a warning — matches the Docker/E2B
-            # executor behaviour.
-            try:
-                json.dumps(value, default=str)
-            except (TypeError, ValueError):
-                self._log_stderr(
-                    f"[SubprocessPythonExecutor] skipping non-serialisable var '{name}'\n"
-                )
-                continue
-            self._send({"kind": "set_var", "name": name, "value": value})
-            self._expect({"set_var_ok"})
+        with self._lifecycle_lock:
+            self._ensure_child()
+            for name, value in variables.items():
+                # Only JSON-serialisable values survive the pipe. Non-JSON
+                # values are dropped with a warning — matches the Docker/E2B
+                # executor behaviour.
+                try:
+                    json.dumps(value, default=str)
+                except (TypeError, ValueError):
+                    self._log_stderr(
+                        f"[SubprocessPythonExecutor] skipping non-serialisable var '{name}'\n"
+                    )
+                    continue
+                self._send({"kind": "set_var", "name": name, "value": value})
+                self._expect({"set_var_ok"})
 
     def __call__(self, code_action: str) -> CodeExecResult:
         """Execute ``code_action`` in the child and return a CodeExecResult."""
         self._ensure_child()
+        generation = self._generation
         self._send({"kind": "exec", "code": code_action})
 
         deadline = (
@@ -218,6 +254,7 @@ class SubprocessPythonExecutor:
                     return CodeExecResult(
                         output=msg.get("output"),
                         logs=msg.get("logs", "") or "",
+                        generation=generation,
                     )
                 # Child-side failure: wrap as a CodeExecResult with error.
                 err = msg.get("error") or "unknown error"
@@ -225,145 +262,221 @@ class SubprocessPythonExecutor:
                 return CodeExecResult(
                     error=f"{err}\n--- stdout before error ---\n{logs}",
                     logs=logs,
+                    error_code="PYTHON_ERROR",
+                    generation=generation,
                 )
 
             # Anything else is a protocol bug; log and keep waiting.
             self._log_stderr(f"[executor] unexpected msg: {msg!r}\n")
 
     def cleanup(self) -> None:
-        """Shut the child down. Safe to call more than once."""
-        if self._proc is None:
-            return
+        """Final teardown of this executor. Safe to call more than once."""
         self._shutdown.set()
-        proc = self._proc
-        try:
-            if proc.poll() is None:
+        self.terminate_child("cleanup")
+        if self._async_loop is not None and not self._async_loop.is_closed():
+            self._async_loop.close()
+            self._async_loop = None
+
+    # ─────────────────────────────────────────────────────────────────────
+    # Lifecycle: terminate generation / cancel run / close
+    # ─────────────────────────────────────────────────────────────────────
+
+    def terminate_child(self, reason: str = "terminate", hard: bool = False) -> None:
+        """Destroy the current child generation but allow a later restart.
+
+        ``hard=True`` (used for user cancellation) kills the process group
+        immediately instead of waiting for a graceful shutdown — a sleeping
+        child must not get a chance to perform a late write.
+
+        A timeout only loses the state of *this* generation: the run keeps
+        going and the next explicit call spawns a fresh child. Generation
+        guard in the reader thread discards late stdout / done / tool calls
+        belonging to the dead generation.
+        """
+        with self._lifecycle_lock:
+            proc = self._proc
+            self._last_error = reason
+            self._generation += 1
+            self._proc = None
+            self._initialized_tool_names = None
+            self._msg_q = queue.Queue()
+            if proc is None:
+                return
+            try:
+                if proc.poll() is None:
+                    if hard:
+                        # Cancellation: no grace period — kill the whole tree now.
+                        try:
+                            if _IS_WINDOWS:
+                                proc.kill()
+                            else:
+                                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                            proc.wait(timeout=min(self.config.kill_grace, 1.0))
+                        except Exception:
+                            self._terminate(proc)
+                    else:
+                        try:
+                            if proc.stdin and not proc.stdin.closed:
+                                proc.stdin.write(json.dumps({"kind": "shutdown"}) + "\n")
+                                proc.stdin.flush()
+                        except Exception:
+                            pass
+                        try:
+                            proc.wait(timeout=self.config.kill_grace)
+                        except subprocess.TimeoutExpired:
+                            self._terminate(proc)
+            finally:
                 try:
-                    self._send({"kind": "shutdown"})
+                    if proc.stdin and not proc.stdin.closed:
+                        proc.stdin.close()
                 except Exception:
                     pass
-                # Give the child a short grace window, then escalate.
-                try:
-                    proc.wait(timeout=self.config.kill_grace)
-                except subprocess.TimeoutExpired:
-                    self._terminate(proc)
-        finally:
-            self._proc = None
-            if self._reader_thread and self._reader_thread.is_alive():
-                # Reader will drop out once the pipe closes.
-                self._reader_thread.join(timeout=5.0)
-            self._reader_thread = None
-            if self._async_loop is not None and not self._async_loop.is_closed():
-                self._async_loop.close()
-                self._async_loop = None
+                reader = self._reader_thread
+                self._reader_thread = None
+                if reader is not None and reader.is_alive() and reader is not threading.current_thread():
+                    reader.join(timeout=2.0)
+                # Close the old generation's pipes now, before a later spawn
+                # may reuse the same fd numbers; a delayed Popen GC closing a
+                # reused fd would kill the new child.
+                for stream_name in ("stdout", "stderr"):
+                    stream = getattr(proc, stream_name, None)
+                    try:
+                        if stream is not None and not stream.closed:
+                            stream.close()
+                    except Exception:
+                        pass
+
+    def cancel_run(self) -> None:
+        """Cancel the owning run: no later explicit call may start Python."""
+        self._cancelled.set()
+        self.terminate_child("cancelled", hard=True)
+
+    def close(self) -> None:
+        self.cleanup()
+
+    def is_usable(self) -> bool:
+        """Whether this executor can still serve a later call."""
+        return not self._cancelled.is_set() and not self._shutdown.is_set()
+
+    def configure_run(
+        self,
+        *,
+        stdout_listener: Optional[Callable[[str], None]] = None,
+        risky_op_listener: Optional[Callable[[dict], None]] = None,
+        plot_saved_listener: Optional[Callable[[dict], None]] = None,
+        exec_timeout: Optional[float] = None,
+        working_dir: Optional[str] = None,
+    ) -> None:
+        """Rebind per-run state when a pooled executor is leased again.
+
+        The child process (and its variables) survives across runs, but the
+        callbacks, timeout, working directory and tool closures must always
+        belong to the run that owns the lease.
+        """
+        self._stdout_listener = stdout_listener
+        self._risky_op_listener = risky_op_listener
+        self._plot_saved_listener = plot_saved_listener
+        if exec_timeout is not None:
+            self.config.exec_timeout = exec_timeout
+        if working_dir is not None:
+            self.config.working_dir = working_dir
 
     # ─────────────────────────────────────────────────────────────────────
     # Interrupt
     # ─────────────────────────────────────────────────────────────────────
 
     def interrupt(self) -> None:
-        """Ask the child to stop what it's doing, SIGKILL if it won't."""
-        import logging as _logging
-        _log = _logging.getLogger(__name__)
-        proc = self._proc
-        logger.debug("[EXEC] interrupt() called, proc=%s, poll=%s",
-                  proc.pid if proc else None,
-                  proc.poll() if proc else "N/A")
-        if proc is None or proc.poll() is not None:
-            logger.debug("[EXEC] interrupt() early return: proc already dead or None")
-            return
-        try:
-            if _IS_WINDOWS:
-                logger.debug("[EXEC] sending CTRL_BREAK_EVENT to pid=%d", proc.pid)
-                proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
-            else:
-                logger.debug("[EXEC] sending SIGINT to pid=%d", proc.pid)
-                proc.send_signal(signal.SIGINT)
-        except Exception as e:
-            self._log_stderr(f"[executor] interrupt send failed: {e}\n")
-        try:
-            proc.wait(timeout=self.config.kill_grace)
-            logger.debug("[EXEC] child exited after signal, code=%s", proc.returncode)
-            return
-        except subprocess.TimeoutExpired:
-            logger.debug("[EXEC] child did not exit in %.1fs, escalating...", self.config.kill_grace)
-        # Grace window expired — kill the whole tree.
-        if _IS_WINDOWS:
-            try:
-                logger.debug("[EXEC] running taskkill /F /T /PID %d", proc.pid)
-                subprocess.run(
-                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                    capture_output=True,
-                    check=False,
-                    timeout=5.0,
-                )
-                logger.debug("[EXEC] taskkill done")
-            except Exception as e:
-                self._log_stderr(f"[executor] taskkill failed: {e}\n")
-                self._terminate(proc)
-        else:
-            self._terminate(proc)
+        """Cancel the owning run (kept for RPC compatibility).
+
+        Cancellation is sticky for the run: the child tree is destroyed and
+        every later call raises ``ExecutionCancelled``. Use
+        :meth:`terminate_child` for a single-generation timeout instead.
+        """
+        self.cancel_run()
 
     # ─────────────────────────────────────────────────────────────────────
     # Internals: subprocess lifecycle
     # ─────────────────────────────────────────────────────────────────────
 
     def _ensure_child(self) -> None:
-        if self._proc is not None and self._proc.poll() is None:
-            return
+        with self._lifecycle_lock:
+            if self._cancelled.is_set():
+                raise ExecutionCancelled("Execution cancelled")
+            if self._shutdown.is_set():
+                raise SubprocessExecutorError("Executor was closed")
+            if self._proc is not None and self._proc.poll() is None:
+                return
 
-        env = os.environ.copy()
-        if self.config.env:
-            env.update(self.config.env)
-        env.setdefault("PYTHONUNBUFFERED", "1")
-        env.setdefault("PYTHONIOENCODING", "utf-8")
+            if self._proc is not None:
+                # The previous generation died on its own.
+                self.terminate_child("child_died")
+            env = os.environ.copy()
+            if self.config.env:
+                env.update(self.config.env)
+            # R01 revalidation: host credentials must never reach sandbox children
+            # (nor their descendants). server.py pops its env token at import; this
+            # is the second line of defence for executor config merges.
+            for _secret_key in ("OPENGIS_EXECUTOR_TOKEN", "OPENGIS_WS_TOKEN"):
+                env.pop(_secret_key, None)
+            env.setdefault("PYTHONUNBUFFERED", "1")
+            env.setdefault("PYTHONIOENCODING", "utf-8")
 
-        creationflags = 0
-        start_new_session = False
-        if _IS_WINDOWS:
-            # CREATE_NEW_PROCESS_GROUP lets us send CTRL_BREAK_EVENT later.
-            creationflags = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
-        else:
-            start_new_session = True  # new process group, for SIGKILL fan-out
+            creationflags = 0
+            start_new_session = False
+            if _IS_WINDOWS:
+                # CREATE_NEW_PROCESS_GROUP lets us send CTRL_BREAK_EVENT later.
+                creationflags = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+            else:
+                start_new_session = True  # new process group, for SIGKILL fan-out
 
-        self._proc = subprocess.Popen(
-            [
-                self.config.python_executable,
-                "-u",
-                "-m",
-                "opengis_backend.agent.execution.subprocess_runner",
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=self.config.working_dir,
-            env=env,
-            creationflags=creationflags,
-            start_new_session=start_new_session,
-            bufsize=1,  # line-buffered on the parent side
-            text=True,
-            encoding="utf-8",
-        )
-        self._shutdown.clear()
-        self._reader_thread = threading.Thread(
-            target=self._reader_loop,
-            name="opengis-exec-reader",
-            daemon=True,
-        )
-        self._reader_thread.start()
+            self._generation += 1
+            generation = self._generation
+            self._msg_q = queue.Queue()
+            self._proc = subprocess.Popen(
+                [
+                    self.config.python_executable,
+                    "-u",
+                    "-m",
+                    "opengis_backend.agent.execution.subprocess_runner",
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=self.config.working_dir,
+                env=env,
+                creationflags=creationflags,
+                start_new_session=start_new_session,
+                bufsize=1,  # line-buffered on the parent side
+                text=True,
+                encoding="utf-8",
+            )
+            if self._cancelled.is_set():
+                self.terminate_child("cancelled")
+                raise ExecutionCancelled("Execution cancelled")
+            self._shutdown.clear()
+            self._reader_thread = threading.Thread(
+                target=self._reader_loop,
+                args=(self._proc, generation, self._msg_q),
+                name="opengis-exec-reader",
+                daemon=True,
+            )
+            self._reader_thread.start()
 
-        # Also drain stderr in a daemon thread so a chatty child can't
-        # deadlock the pipe.
-        threading.Thread(
-            target=self._stderr_loop,
-            name="opengis-exec-stderr",
-            daemon=True,
-        ).start()
+            # Also drain stderr in a daemon thread so a chatty child can't
+            # deadlock the pipe.
+            threading.Thread(
+                target=self._stderr_loop,
+                args=(self._proc,),
+                name="opengis-exec-stderr",
+                daemon=True,
+            ).start()
 
-        # Wait for the initial "ready" handshake.
-        ready = self._expect({"ready"}, timeout=5.0)
-        if ready.get("kind") != "ready":
-            raise SubprocessExecutorError(f"Child did not report ready: {ready!r}")
+            # Wait for the initial "ready" handshake.
+            ready = self._expect({"ready"}, timeout=5.0)
+            if ready.get("kind") != "ready":
+                raise SubprocessExecutorError(f"Child did not report ready: {ready!r}")
+
+            self._initialize_namespace()
 
     def _terminate(self, proc: subprocess.Popen) -> None:
         try:
@@ -403,27 +516,22 @@ class SubprocessPythonExecutor:
         prints would spam the caller's message stream.
         """
         while True:
-            if deadline is not None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    # Per-call timeout. Kill the child so we don't leave
-                    # a runaway training job behind.
-                    self._log_stderr("[executor] exec timeout — killing child\n")
-                    self.interrupt()
-                    raise ExecTimeout("exec call exceeded timeout")
-                try:
-                    return self._msg_q.get(timeout=remaining)
-                except queue.Empty:
-                    continue
-            # No deadline: wait with a small poll so we notice if the
-            # child dies.
+            if self._cancelled.is_set():
+                raise ExecutionCancelled("Execution cancelled")
+            remaining = deadline - time.monotonic() if deadline is not None else 0.25
+            if remaining <= 0:
+                # A timeout only kills this generation. It must not poison the
+                # executor for the rest of the run: the next call may spawn a
+                # fresh child and report stateLost.
+                self.terminate_child("timeout")
+                raise ExecTimeout("exec call exceeded timeout")
             try:
-                return self._msg_q.get(timeout=0.5)
+                return self._msg_q.get(timeout=min(remaining, 0.25))
             except queue.Empty:
-                if self._proc is not None and self._proc.poll() is not None:
-                    raise ChildDiedError(
-                        f"Child exited with code {self._proc.returncode}"
-                    )
+                proc = self._proc
+                if proc is None or proc.poll() is not None:
+                    self.terminate_child("child_died")
+                    raise ChildDiedError("Python execution process exited")
 
     def _expect(
         self,
@@ -438,13 +546,20 @@ class SubprocessPythonExecutor:
             # Drop unexpected messages, continue waiting.
             self._log_stderr(f"[executor] dropping unexpected msg: {msg!r}\n")
 
-    def _reader_loop(self) -> None:
+    def _reader_loop(
+        self,
+        proc: subprocess.Popen | None = None,
+        generation: int | None = None,
+        msg_q: "queue.Queue[dict]" | None = None,
+    ) -> None:
         """Drain the child's stdout forever."""
-        proc = self._proc
+        proc = proc if proc is not None else self._proc
+        generation = self._generation if generation is None else generation
+        msg_q = msg_q if msg_q is not None else self._msg_q
         if proc is None or proc.stdout is None:
             return
         for line in proc.stdout:
-            if self._shutdown.is_set():
+            if self._shutdown.is_set() or generation != self._generation:
                 break
             line = line.rstrip("\r\n")
             if not line:
@@ -490,10 +605,12 @@ class SubprocessPythonExecutor:
                     except Exception as e:
                         self._log_stderr(f"[executor] plot_saved listener raised: {e}\n")
                 continue
-            self._msg_q.put(msg)
+            if generation != self._generation:
+                break
+            msg_q.put(msg)
 
-    def _stderr_loop(self) -> None:
-        proc = self._proc
+    def _stderr_loop(self, proc: subprocess.Popen | None = None) -> None:
+        proc = proc if proc is not None else self._proc
         if proc is None or proc.stderr is None:
             return
         for line in proc.stderr:

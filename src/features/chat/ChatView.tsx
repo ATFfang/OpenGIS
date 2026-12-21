@@ -13,7 +13,7 @@ import { FileBrowserDialog, type FileBrowserResult } from './components/FileBrow
 import { MessageGroup } from './components/MessageGroup'
 import { WelcomeContent } from './components/WelcomeContent'
 import type { ChatMessage } from '@/types/chat'
-import { groupMessages } from './groupMessages'
+import { groupMessages, isRunningToolPart } from './groupMessages'
 import { messagePartsForRender } from '@/services/chatMessageParts'
 
 function hasExternalFiles(e: React.DragEvent): boolean {
@@ -27,8 +27,7 @@ function hasChatDroppablePath(e: React.DragEvent): boolean {
 
 function filePathToAttachment(path: string): ChatAttachment {
   const name = path.split(/[\\/]/).pop() || path
-  const isWorkflow = name.endsWith('.flow.json')
-  return { name, path, type: isWorkflow ? 'workflow' : 'file' }
+  return { name, path, type: 'file' }
 }
 
 function extractFilePathsFromText(text: string): string[] {
@@ -46,14 +45,10 @@ function extractFilePathsFromText(text: string): string[] {
 // new array each render (which would defeat memoization downstream).
 const EMPTY_MESSAGES: ChatMessage[] = []
 
-export function ChatView({
-  variant = 'default',
-}: {
-  variant?: 'default' | 'floating'
-} = {}) {
+export function ChatView() {
   const t = useT()
   const [inputValue, setInputValue] = useState('')
-  const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set())
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [showConversationList, setShowConversationList] = useState(false)
   // 历史输入回放：-1 表示没有在翻历史（停在"当前编辑草稿"）；
@@ -76,6 +71,7 @@ export function ChatView({
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const virtuosoRef = useRef<VirtuosoHandle>(null)
+  const atBottomRef = useRef(true)
   const textAreaRef = useRef<HTMLTextAreaElement>(null)
 
   // Fine-grained selectors: subscribe to exactly what we use so unrelated
@@ -86,34 +82,33 @@ export function ChatView({
   const conversations = useChatStore((s) => s.conversations)
   const isStreaming = useChatStore((s) => s.isStreaming)
   const isCancelling = useChatStore((s) => s.isCancelling)
-  const workflowPlanActive = useChatStore((s) => s.workflowPlanActive)
   const sendMessage = useChatStore((s) => s.sendMessage)
   const abortTask = useChatStore((s) => s.abortTask)
   const createConversation = useChatStore((s) => s.createConversation)
   const setActiveConversation = useChatStore((s) => s.setActiveConversation)
+  const pendingInputs = useChatStore((s) => s.pendingInputs)
+  const submitRunningInput = useChatStore((s) => s.submitRunningInput)
+  const withdrawRunningInput = useChatStore((s) => s.withdrawRunningInput)
+  const runState = useChatStore((s) =>
+    s.activeConversationId ? s.runStates[s.activeConversationId] : undefined,
+  )
 
   const conversation = useMemo(
     () => conversations.find((c) => c.id === activeConversationId) ?? null,
     [conversations, activeConversationId],
   )
   const messages: ChatMessage[] = conversation?.messages ?? EMPTY_MESSAGES
-  const isBusy = isStreaming || isCancelling
+  const isBusy = runState ? runState !== 'idle' : isStreaming || isCancelling
+  const activePendingInputs = useMemo(
+    () => pendingInputs.filter((p) => p.conversationId === activeConversationId),
+    [pendingInputs, activeConversationId],
+  )
 
   // 把消息按 "一轮 assistant 回答" 分组：两次 user_feedback 之间的所有 assistant
   // 消息（text / reasoning / code / code_result / tool / ...）
   // 合成一组，整组只画一个机器人头像。否则 Python 侧一轮回答会同时推 N 条消息，
   // 每条都挂头像，用户会误以为"机器人回答了 N 次"。
   const messageGroups = useMemo(() => groupMessages(messages), [messages])
-
-  const compactWorkflowRunIds = useMemo(() => {
-    const ids = new Set<string>()
-    for (const msg of messages) {
-      if (msg.say === 'plan' && msg.planData?.workflow && msg.planData.runId) {
-        ids.add(msg.planData.runId)
-      }
-    }
-    return ids
-  }, [messages])
 
   const userHistory = useMemo<string[]>(() => {
     const acc: string[] = []
@@ -203,6 +198,7 @@ export function ChatView({
   }, [scrollToBottom])
 
   const handleAtBottomChange = useCallback((atBottom: boolean) => {
+    atBottomRef.current = atBottom
     setShowScrollToBottom((prev) => (prev !== !atBottom ? !atBottom : prev))
   }, [])
 
@@ -227,6 +223,7 @@ export function ChatView({
     textAreaRef.current?.focus()
     setHistoryIndex(-1)
     draftBeforeHistoryRef.current = ''
+    setExpandedRows(new Set())
     setSearchQuery('')
     setSearchIndex(0)
   }, [activeConversationId])
@@ -256,13 +253,13 @@ export function ChatView({
     jumpToSearchMatch(nextIndex, 'auto')
   }, [jumpToSearchMatch, searchIndex, searchMatches.length, searchOpen, searchQuery])
 
-  const toggleRowExpansion = useCallback((ts: number) => {
+  const toggleRowExpansion = useCallback((key: string) => {
     setExpandedRows((prev) => {
       const next = new Set(prev)
-      if (next.has(ts)) {
-        next.delete(ts)
+      if (next.has(key)) {
+        next.delete(key)
       } else {
-        next.add(ts)
+        next.add(key)
       }
       return next
     })
@@ -300,19 +297,10 @@ export function ChatView({
 
   const handleFileBrowserConfirm = useCallback((files: FileBrowserResult[]) => {
     const newAttachments: ChatAttachment[] = files.map((f) => {
-      const isWorkflow = f.name.endsWith('.flow.json')
-      return { name: f.name, path: f.path, type: isWorkflow ? 'workflow' : 'file' }
+      return { name: f.name, path: f.path, type: 'file' }
     })
     setAttachments((prev) => [...prev, ...newAttachments])
     setShowFileBrowser(false)
-  }, [])
-
-  const handleAttachWorkflow = useCallback((entry: { path: string; name: string }) => {
-    setAttachments((prev) => [
-      ...prev,
-      { name: `${entry.name}.flow.json`, path: entry.path, type: 'workflow' },
-    ])
-    setShowAttachPanel(false)
   }, [])
 
   const handleAttachToolGroup = useCallback((name: string, groups: string[]) => {
@@ -432,15 +420,6 @@ export function ChatView({
     setComposerDragHint(null)
   }, [appendPathAttachments])
 
-  const handleSuggestionClick = useCallback(async (text: string) => {
-    if (isBusy) return
-    try {
-      await sendMessage(text)
-    } catch (error: any) {
-      console.error('[ChatView] Failed to send suggestion:', error)
-    }
-  }, [isBusy, sendMessage])
-
   const applyHistoryValue = useCallback((value: string) => {
     setInputValue(value)
     // 等 React 刷完 DOM 再调 textarea：选区设到末尾，高度重新自适应
@@ -507,17 +486,38 @@ export function ChatView({
     abortTask()
   }, [abortTask])
 
+  const handleRunningInput = useCallback(async (mode: 'steer' | 'follow_up') => {
+    const trimmed = inputValue.trim()
+    if (!trimmed) return
+    setInputValue('')
+    setAttachments([])
+    setHistoryIndex(-1)
+    draftBeforeHistoryRef.current = ''
+    if (textAreaRef.current) textAreaRef.current.style.height = 'auto'
+    try {
+      const result = await submitRunningInput(trimmed, mode)
+      if (!result.ok) {
+        setInputValue(trimmed)
+      }
+    } catch (error) {
+      console.error('[ChatView] failed to queue running input:', error)
+      setInputValue(trimmed)
+    }
+    scheduleScrollToBottom('smooth')
+  }, [inputValue, submitRunningInput, scheduleScrollToBottom])
+
   const activeWorkState = useMemo(() => {
     if (isCancelling) return { label: t.chat.cancelling, tone: 'working' as const }
     if (!isStreaming) return null
     const lastMsg = messages[messages.length - 1]
     if (!lastMsg) return { label: t.chat.thinking, tone: 'thinking' as const }
+    if (lastMsg.say === 'text' && lastMsg.partial && lastMsg.text?.trim()) return null
+    const currentGroup = messageGroups[messageGroups.length - 1]
+    if (currentGroup?.role === 'assistant'
+      && currentGroup.items.some(msg => messagePartsForRender(msg).some(isRunningToolPart))) return null
 
     for (let i = messages.length - 1; i >= 0; i--) {
       const msg = messages[i]
-      if (msg.say === 'tool' && msg.toolStatus === 'running') {
-        return { label: getRunningToolLabel(msg, t), tone: 'working' as const }
-      }
       if (msg.say === 'code' && msg.partial) {
         return { label: t.chat.progress.generating, tone: 'code' as const }
       }
@@ -543,31 +543,26 @@ export function ChatView({
       return { label: t.chat.thinking, tone: 'thinking' as const }
     }
     return { label: t.chat.progressProcessing, tone: 'working' as const }
-  }, [isStreaming, isCancelling, messages, t])
+  }, [isStreaming, isCancelling, messages, messageGroups, t])
 
   const hasTask = messages.length > 0
 
   useEffect(() => {
     if (!hasTask) return
     const last = messages[messages.length - 1]
-    if (isStreaming || last?.say === 'user_feedback') {
+    if ((isStreaming && atBottomRef.current) || last?.say === 'user_feedback') {
       scheduleScrollToBottom(last?.say === 'user_feedback' ? 'auto' : 'smooth')
     }
   }, [hasTask, isStreaming, messages.length, scheduleScrollToBottom])
 
   return (
-    <div className={`w-full h-full flex flex-col bg-[var(--chat-bg)] overflow-hidden ${
-      variant === 'floating'
-        ? 'rounded-2xl shadow-2xl'
-        : ''
-    }`}
+    <div className="chat-glass-surface flex h-full w-full flex-col overflow-hidden"
       onDragEnter={handleComposerDragEnter}
       onDragOver={handleComposerDragOver}
       onDragLeave={handleComposerDragLeave}
       onDrop={handleComposerDrop}
     >
       <ChatHeader
-        variant={variant}
         hasTask={hasTask}
         isStreaming={isStreaming}
         conversation={conversation}
@@ -608,9 +603,8 @@ export function ChatView({
           key={activeConversationId ?? 'none'}
           ref={virtuosoRef}
           data={messageGroups}
-          className="flex-1 min-h-0"
-          style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--text-muted) transparent' }}
-          followOutput={(atBottom) => (isStreaming || atBottom ? 'smooth' : false)}
+          className="flex-1 min-h-0 scrollbar-none"
+          followOutput={(atBottom) => (atBottom ? 'smooth' : false)}
           atBottomThreshold={100}
           atBottomStateChange={handleAtBottomChange}
           increaseViewportBy={{ top: 600, bottom: 600 }}
@@ -626,42 +620,32 @@ export function ChatView({
                 items={group.items}
                 onEditUser={handleEditUserMessage}
                 highlighted={currentSearchMatch?.groupKey === groupKey}
-              >
-                {group.items
-                  .filter((msg) => {
-                    // Workflow runs are shown in compact mode: keep the plan
-                    // and final text visible, hide noisy code/tool internals
-                    // for that workflow run only. Later normal agent runs in
-                    // the same conversation must still show their details.
-                    const compactWorkflowRun = msg.runId && compactWorkflowRunIds.has(msg.runId)
-                    if (!workflowPlanActive && !compactWorkflowRun) return true
-                    const say = msg.say
-                    if (say === 'plan' || say === 'text' || say === 'error' || say === 'user_feedback') return true
-                    return !compactWorkflowRun
-                  })
-                  .map((msg, index) => {
+                live={isBusy && _index === messageGroups.length - 1}
+                renderMessage={(msg, index) => {
+                  const rowKey = msg.parts?.[0]?.id ?? `${msg.ts}-${index}`
                   return (
                     <ChatRow
-                      key={`${msg.ts}-${index}`}
+                      key={rowKey}
+                      rowKey={rowKey}
                       message={msg}
-                      isExpanded={expandedRows.has(msg.ts)}
+                      isExpanded={expandedRows.has(rowKey)}
                       onToggleExpand={toggleRowExpansion}
                     />
                   )
-                })}
-              </MessageGroup>
+                }}
+              />
             )
           }}
         />
       ) : (
-        <div className="flex-1 overflow-y-auto">
-          <WelcomeContent onSuggestionClick={handleSuggestionClick} />
+        <div className="flex-1 overflow-y-auto scrollbar-none">
+          <WelcomeContent />
         </div>
       )}
 
       {/* === Footer === */}
       <ApprovalInline />
-      <footer className="shrink-0 border-t border-border bg-[var(--chat-footer-bg)]">
+      <footer className="shrink-0">
         {/* Scroll to bottom */}
         {showScrollToBottom && hasTask && (
           <div className="flex justify-center py-1.5">
@@ -675,6 +659,38 @@ export function ChatView({
               <ChevronDown className="w-3 h-3 inline mr-1" />
               Scroll to bottom
             </button>
+          </div>
+        )}
+
+        {activePendingInputs.length > 0 && (
+          <div className="px-3 pt-1.5 flex flex-col gap-1">
+            {activePendingInputs.map((p) => {
+              const statusLabel = p.status === 'pending'
+                ? t.chat.pendingQueued
+                : p.status === 'consumed'
+                  ? t.chat.pendingConsumed
+                  : p.status === 'cancelled'
+                    ? t.chat.pendingCancelled
+                    : t.chat.pendingFailed
+              return (
+                <div key={p.inputId} className="flex items-center gap-2 text-[11px] text-text-muted">
+                  <span className="px-1.5 py-0.5 rounded bg-bg-tertiary">
+                    {p.mode === 'steer' ? t.chat.pendingCorrectionLabel : t.chat.pendingFollowUpLabel}
+                  </span>
+                  <span className="text-text-secondary truncate max-w-[60%]">{p.text}</span>
+                  <span>{statusLabel}</span>
+                  {p.status === 'pending' && (
+                    <button
+                      className="underline hover:text-text-primary"
+                      title={t.chat.withdrawInput}
+                      onClick={() => { void withdrawRunningInput(p.inputId) }}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
 
@@ -699,10 +715,11 @@ export function ChatView({
           onPaste={handlePaste}
           onSend={handleSend}
           onStop={handleStop}
+          onSteer={() => { void handleRunningInput('steer') }}
+          onFollowUp={() => { void handleRunningInput('follow_up') }}
           onToggleAttachPanel={() => setShowAttachPanel(!showAttachPanel)}
           onCloseAttachPanel={() => setShowAttachPanel(false)}
           onAttachFile={handleAttachFile}
-          onAttachWorkflow={handleAttachWorkflow}
           onAttachToolGroup={handleAttachToolGroup}
           onRemoveAttachment={removeAttachment}
         />
@@ -720,14 +737,6 @@ export function ChatView({
 
 // --- Message grouping ---
 // `groupMessages` / `roleOf` / `MessageRole` 提取到 ./groupMessages 以便单测。
-
-function getRunningToolLabel(message: ChatMessage, t: ReturnType<typeof useT>): string {
-  const name = message.toolName || ''
-  if (name === 'execute_code' || name === 'gis_execute_python') return t.chat.progressExecuting
-  if (name === 'add_layer' || name === 'add_raster' || name.includes('map')) return t.chat.progressRendering
-  if (name === 'read_file' || name === 'write_file' || name === 'edit_file') return t.chat.progressProcessing
-  return name ? `${t.chat.progressProcessing} · ${name}` : t.chat.progressProcessing
-}
 
 function progressLabelForStage(
   stage: string | undefined,

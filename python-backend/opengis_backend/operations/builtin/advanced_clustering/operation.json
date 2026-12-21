@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "advanced_clustering",
+  "toolbox": { "category": "custom", "subcategory": "clustering", "preference_keys": ["method"] },
   "name": "空间聚类分析",
   "version": "0.1.0",
   "status": "validated",
@@ -155,11 +156,13 @@
         "description": "带聚类标签的 GeoJSON"
       },
       "centers_path": {
-        "type": "string",
+        "type": ["string", "null"],
+        "format": "vector-file",
         "description": "聚类中心点 GeoJSON"
       },
       "stats_path": {
-        "type": "string",
+        "type": ["string", "null"],
+        "format": "workspace-file",
         "description": "统计信息 JSON"
       },
       "top_clusters": {

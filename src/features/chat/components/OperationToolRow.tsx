@@ -41,7 +41,7 @@ export const OperationToolRow = memo(({
   const Icon = operationIcon(toolName)
 
   return (
-    <div className="w-full max-w-[560px] overflow-hidden rounded-md border border-[var(--operation-card-border)] bg-[var(--operation-card-bg)] shadow-sm select-none">
+    <div className="w-full max-w-[560px] overflow-hidden rounded-md bg-[var(--operation-card-bg)] select-none">
       <div className="flex min-h-[46px]">
         <div className={`w-1.5 shrink-0 ${
           isRunning ? 'bg-accent-success animate-pulse' : isFailed ? 'bg-accent-danger' : 'bg-accent-success/80'
@@ -76,10 +76,11 @@ export const OperationToolRow = memo(({
           </div>
         </div>
       </div>
-      {isFailed && error && (
-        <div className="border-t border-[var(--operation-card-border)] bg-accent-danger/10 px-3 py-2 text-[11px] leading-relaxed text-accent-danger select-text">
-          {error}
-        </div>
+      {(output || (isFailed && error)) && (
+        <details className={`px-3 py-2 text-[11px] leading-relaxed select-text ${isFailed ? 'text-accent-danger' : 'text-text-secondary'}`}>
+          <summary className="cursor-pointer">{isFailed ? 'Operation error' : 'Operation output'}</summary>
+          <pre className="max-h-60 overflow-auto whitespace-pre-wrap">{error || output}</pre>
+        </details>
       )}
     </div>
   )

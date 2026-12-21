@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, SayType, AskType } from '@/types/chat'
-import { groupMessages, roleOf } from '../groupMessages'
+import { groupMessages, roleOf, splitToolHistory } from '../groupMessages'
 
 let tsCounter = 1_700_000_000_000
 function msg(opts: {
@@ -118,5 +118,63 @@ describe('groupMessages', () => {
     const groups = groupMessages([m1, m2, m3])
     expect(groups).toHaveLength(1)
     expect(groups[0].items).toEqual([m1, m2, m3])
+  })
+
+  it('moves only the legacy combined answer behind tools from its own run', () => {
+    const oldAnswer: ChatMessage = {
+      ...msg({ say: 'text', text: 'old answer' }),
+      runId: 'old',
+      parts: [{ id: 'old:text:final', type: 'text', status: 'completed', text: 'old answer' }],
+    }
+    const oldTool = { ...msg({ say: 'tool' }), runId: 'old' }
+    const newPreamble = { ...msg({ say: 'text', text: 'new preamble' }), runId: 'new' }
+    const newTool = { ...msg({ say: 'tool' }), runId: 'new' }
+    expect(groupMessages([oldAnswer, oldTool, newPreamble, newTool])[0].items)
+      .toEqual([oldTool, oldAnswer, newPreamble, newTool])
+  })
+
+  it('collects every tool, code, and output part while keeping answer text outside', () => {
+    const mixed: ChatMessage = {
+      ...msg({ say: 'text' }),
+      parts: [
+        { id: 'intro', type: 'text', status: 'completed' },
+        { id: 'call-1', type: 'tool', status: 'completed' },
+        { id: 'code-1', type: 'code', status: 'completed' },
+        { id: 'explanation', type: 'text', status: 'completed' },
+      ],
+    }
+    const output: ChatMessage = {
+      ...msg({ say: 'code_result' }),
+      parts: [
+        { id: 'output-1', type: 'tool_output', status: 'completed' },
+        { id: 'call-2', type: 'tool', status: 'completed' },
+      ],
+    }
+    const answer = msg({ say: 'text', text: 'Final answer' })
+    const result = splitToolHistory([mixed, output, answer])
+    expect(result.before[0].parts?.map((part) => part.id)).toEqual(['intro'])
+    expect(result.tools.flatMap((row) => row.parts?.map((part) => part.id)))
+      .toEqual(['call-1', 'code-1', 'output-1', 'call-2'])
+    expect(result.after[0].parts?.map((part) => part.id)).toEqual(['explanation'])
+    expect(result.after[1]).toBe(answer)
+  })
+
+  it('separates the live tool from finished calls and restores complete history after the turn', () => {
+    const done = { id: 'done', type: 'tool', status: 'completed' } as const
+    const first = { id: 'first', type: 'tool', status: 'running' } as const
+    const next = { id: 'next', type: 'tool', status: 'running' } as const
+    const parts = (items: ChatMessage[]) => items.flatMap(row => row.parts?.map(part => part.id) ?? [])
+    const initial = splitToolHistory([{ ...msg({ say: 'tool' }), parts: [done, first] }], true)
+    expect(parts(initial.active)).toEqual(['first'])
+    expect(parts(initial.tools)).toEqual(['done'])
+
+    const message = { ...msg({ say: 'tool' }), parts: [done, { ...first, status: 'failed' } as const, next] }
+    const running = splitToolHistory([message], true)
+    expect(parts(running.active)).toEqual(['next'])
+    expect(parts(running.tools)).toEqual(['done', 'first'])
+
+    const finished = splitToolHistory([message])
+    expect(finished.active).toEqual([])
+    expect(parts(finished.tools)).toEqual(['done', 'first', 'next'])
   })
 })

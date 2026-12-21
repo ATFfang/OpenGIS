@@ -26,7 +26,7 @@ import {
   sourceIdFor,
 } from './types'
 import type { MapLayerDefinition, ParsedVectorData } from '@/services/geo'
-import { resolveVectorGeoJSON } from '@/services/geo'
+import { resolveMapSource } from '@/services/geo'
 
 export const clusterRenderer: LayerRenderer = {
   renderType: 'cluster',
@@ -218,7 +218,7 @@ function ensureClusterSource(
   const vec = def.data as ParsedVectorData
   ctx.map.addSource(sourceId, {
     type: 'geojson',
-    data: resolveVectorGeoJSON(vec) as any,
+    data: resolveMapSource(vec) as any,
     cluster: true,
     clusterRadius: radius,
     clusterMaxZoom: maxZoom,

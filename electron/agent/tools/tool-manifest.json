@@ -1,0 +1,4728 @@
+{
+  "version": 1,
+  "generatedBy": "python-backend/scripts/dump_tool_manifest.py",
+  "profile": "gis-build",
+  "tools": [
+    {
+      "name": "query_artifact",
+      "pack": "data",
+      "description": "Retrieve a bounded slice of a retained artifact (large tool output, JSON/GeoJSON) by artifact id. Use this instead of re-running an expensive tool when output was truncated. Supports field whitelist, row offset/limit and a bbox filter for GeoJSON features.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "description": "Artifact id from a truncated tool output or the artifact index.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Optional property whitelist (for Vector rows).",
+            "type": "array",
+            "items": {}
+          },
+          "offset": {
+            "description": "Zero-based row/line offset.",
+            "type": "number"
+          },
+          "limit": {
+            "description": "Maximum rows/lines to return (1..500).",
+            "type": "number"
+          },
+          "bbox": {
+            "description": "[minX, minY, maxX, maxY] filter for GeoJSON features.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "map_capture",
+      "pack": "map",
+      "description": "Render a high-resolution PNG from the project map without changing user view. Call map_compose action=plan first to obtain capture_px and optional inset_px. Use capture_id for map_compose. Optional bounds are [west, south, east, north] in WGS84.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "width_px": {
+            "description": "Capture width from plan.",
+            "type": "number"
+          },
+          "height_px": {
+            "description": "Capture height from plan.",
+            "type": "number"
+          },
+          "bounds": {
+            "description": "WGS84 bounds. Omit for current view.",
+            "type": "array",
+            "items": {}
+          },
+          "extent_layer_id": {
+            "description": "Frame a layer when bounds are omitted.",
+            "type": "string"
+          },
+          "visible_layers": {
+            "description": "Visible layer IDs. Omit to inherit.",
+            "type": "array",
+            "items": {}
+          },
+          "bearing": {
+            "description": "Map rotation in degrees.",
+            "type": "number"
+          },
+          "pitch": {
+            "description": "Tilt in degrees. Prefer zero for print maps.",
+            "type": "number"
+          },
+          "hide_basemap": {
+            "description": "Omit basemap and keep transparency.",
+            "type": "boolean"
+          },
+          "basemap_id": {
+            "description": "Built-in basemap override for the export only, when requested.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "width_px",
+          "height_px"
+        ]
+      }
+    },
+    {
+      "name": "map_compose",
+      "pack": "map",
+      "description": "Plan and publish map layouts. First use action=plan with settings for paper, orientation, dpi and template (academic, standard, modern, atlas). Capture the requested dimensions. Use action=export with the same settings plus capture_id and inset_captur ... view automatically. Give file references in the answer without embedding the preview again.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Layout operation.",
+            "type": "string",
+            "enum": [
+              "plan",
+              "export",
+              "get",
+              "update",
+              "series",
+              "geotiff",
+              "legacy_report"
+            ]
+          },
+          "settings": {
+            "description": "Layout settings or partial patch. Keys: paper, orientation, dpi, template, capture_id, inse ... e_font_size (points).",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "layout_id": {
+            "description": "Saved layout ID.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Current revision for update; optional on get.",
+            "type": "number"
+          },
+          "pages": {
+            "description": "Series page overrides, each with capture_id and optional inset_capture_id, title, source.",
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "inspect_layer",
+      "pack": "map",
+      "description": "Read map layer inventory or one layer's metadata. action=list; action=get requires ['layer_id']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: list | get",
+            "type": "string",
+            "enum": [
+              "list",
+              "get"
+            ]
+          },
+          "layer_id": {
+            "description": "Layer id from list_layers / inspect_layer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "map_view",
+      "pack": "map",
+      "description": "Read the map state or move the camera. action=get_state; action=fly_to; action=zoom_to_layer requires ['layer_id']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: get_state | fly_to | zoom_to_layer",
+            "type": "string",
+            "enum": [
+              "get_state",
+              "fly_to",
+              "zoom_to_layer"
+            ]
+          },
+          "bbox": {
+            "description": "Bounding box [minX, minY, maxX, maxY].",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "bearing": {
+            "description": "Camera bearing.",
+            "type": "number"
+          },
+          "duration": {
+            "description": "Animation duration in ms.",
+            "type": "number"
+          },
+          "lat": {
+            "description": "Latitude / y.",
+            "type": "number"
+          },
+          "lng": {
+            "description": "Longitude / x.",
+            "type": "number"
+          },
+          "pitch": {
+            "description": "Camera pitch.",
+            "type": "number"
+          },
+          "zoom": {
+            "description": "Zoom level.",
+            "type": "number"
+          },
+          "layer_id": {
+            "description": "Layer id from list_layers / inspect_layer.",
+            "type": "string"
+          },
+          "padding": {
+            "description": "Padding around the zoom target.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "style_layer",
+      "pack": "style",
+      "description": "Update layer appearance, labels or attribute filters. action=update requires ['layer_id']; action=label requires ['layer_id']; action=filter requires ['layer_id']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: update | label | filter",
+            "type": "string",
+            "enum": [
+              "update",
+              "label",
+              "filter"
+            ]
+          },
+          "border_color": {
+            "description": "Border color.",
+            "type": "string"
+          },
+          "border_opacity": {
+            "description": "Border opacity 0..1.",
+            "type": "number"
+          },
+          "border_width": {
+            "description": "Border width.",
+            "type": "number"
+          },
+          "color": {
+            "description": "Color.",
+            "type": "string"
+          },
+          "fill_color": {
+            "description": "Fill color.",
+            "type": "string"
+          },
+          "fill_opacity": {
+            "description": "Fill opacity 0..1.",
+            "type": "number"
+          },
+          "layer_id": {
+            "description": "Layer id from list_layers / inspect_layer.",
+            "type": "string"
+          },
+          "line_color": {
+            "description": "Line color.",
+            "type": "string"
+          },
+          "line_dasharray": {
+            "description": "Dash pattern.",
+            "type": "array",
+            "items": {}
+          },
+          "line_opacity": {
+            "description": "Line opacity 0..1.",
+            "type": "number"
+          },
+          "line_width": {
+            "description": "Line width.",
+            "type": "number"
+          },
+          "opacity": {
+            "description": "Opacity 0..1.",
+            "type": "number"
+          },
+          "point_color": {
+            "description": "Point color.",
+            "type": "string"
+          },
+          "point_opacity": {
+            "description": "Point opacity 0..1.",
+            "type": "number"
+          },
+          "point_size": {
+            "description": "Point radius.",
+            "type": "number"
+          },
+          "visible": {
+            "description": "Visibility flag.",
+            "type": "boolean"
+          },
+          "field": {
+            "description": "Attribute field name.",
+            "type": "string"
+          },
+          "font_size": {
+            "description": "Label font size.",
+            "type": "number"
+          },
+          "halo_color": {
+            "description": "Label halo color.",
+            "type": "string"
+          },
+          "halo_width": {
+            "description": "Label halo width.",
+            "type": "number"
+          },
+          "attribute_filter": {
+            "description": "Array of {field, op, value} attribute filters.",
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "render_thematic",
+      "pack": "style",
+      "description": "Apply categorized, graduated, or deck.gl scatter styling. Categorized and graduated keep deck.gl on existing scatter layers. Use aggregate for heatmap, heatmap-3d, hexagon, or grid. Restore returns to the style from before deck.gl. action=aggregate re ... categorized requires ['field', 'layer_id']; action=graduated requires ['field', 'layer_id']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: aggregate | scatter | restore | categorized | graduated",
+            "type": "string",
+            "enum": [
+              "aggregate",
+              "scatter",
+              "restore",
+              "categorized",
+              "graduated"
+            ]
+          },
+          "aggregation_mode": {
+            "description": "One of heatmap, heatmap-3d, hexagon, grid.",
+            "type": "string"
+          },
+          "color_range": {
+            "description": "Two to twelve CSS colors, ordered low to high.",
+            "type": "array",
+            "items": {}
+          },
+          "elevation_scale": {
+            "description": "Height multiplier for heatmap-3d.",
+            "type": "number"
+          },
+          "field": {
+            "description": "Attribute field name.",
+            "type": "string"
+          },
+          "layer_id": {
+            "description": "Layer id from list_layers / inspect_layer.",
+            "type": "string"
+          },
+          "radius_px": {
+            "description": "Scatter or smooth heatmap radius in CSS pixels.",
+            "type": "number"
+          },
+          "size_m": {
+            "description": "Hexagon radius or square cell side in meters.",
+            "type": "number"
+          },
+          "statistic": {
+            "description": "One of count, sum, mean. Sum and mean require field.",
+            "type": "string"
+          },
+          "color": {
+            "description": "Color.",
+            "type": "string"
+          },
+          "categories": {
+            "description": "Explicit category order.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "colors": {
+            "description": "Explicit category color mapping.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "max_categories": {
+            "description": "Maximum number of categories.",
+            "type": "number"
+          },
+          "other_color": {
+            "description": "Color for other categories.",
+            "type": "string"
+          },
+          "breaks": {
+            "description": "Manual class breaks.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "classes": {
+            "description": "Number of classes.",
+            "type": "number"
+          },
+          "method": {
+            "description": "Classification method (quantile, equal-interval, jenks).",
+            "type": "string"
+          },
+          "palette": {
+            "description": "Named palette or list of colors.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "raster",
+      "pack": "raster",
+      "description": "Add a raster layer, read its info, or set its style. action=add; action=info; action=style requires ['layer_id']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: add | info | style",
+            "type": "string",
+            "enum": [
+              "add",
+              "info",
+              "style"
+            ]
+          },
+          "band": {
+            "description": "Raster band index.",
+            "type": "number"
+          },
+          "file_path": {
+            "description": "Alternative raster file path.",
+            "type": "string"
+          },
+          "max": {
+            "description": "Stretch maximum.",
+            "type": "number"
+          },
+          "min": {
+            "description": "Stretch minimum.",
+            "type": "number"
+          },
+          "name": {
+            "description": "Layer display name.",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "Opacity 0..1.",
+            "type": "number"
+          },
+          "path": {
+            "description": "File path.",
+            "type": "string"
+          },
+          "ramp": {
+            "description": "Color ramp name.",
+            "type": "string"
+          },
+          "raster_path": {
+            "description": "Alternative raster path.",
+            "type": "string"
+          },
+          "render_mode": {
+            "description": "Raster render mode.",
+            "type": "string"
+          },
+          "reverse": {
+            "description": "Reverse the ramp.",
+            "type": "boolean"
+          },
+          "stops": {
+            "description": "Custom color stops.",
+            "type": "array",
+            "items": {}
+          },
+          "stops_unit": {
+            "description": "Stop unit (value or percent).",
+            "type": "string"
+          },
+          "layer_id": {
+            "description": "Layer id from list_layers / inspect_layer.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Raster style mode.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "search_files",
+      "pack": "file",
+      "description": "Find files by name (glob) or content (grep), bounded to the workspace. action=glob requires ['path', 'pattern']; action=grep requires ['include', 'path', 'pattern']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: glob | grep",
+            "type": "string",
+            "enum": [
+              "glob",
+              "grep"
+            ]
+          },
+          "path": {
+            "description": "File path.",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Glob pattern or grep regex.",
+            "type": "string"
+          },
+          "include": {
+            "description": "grep include glob (e.g. '*.py').",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "operation",
+      "pack": "operation",
+      "description": "List, inspect, validate or run a reusable Operation. action=list; action=get requires ['operation_id']; action=validate requires ['operation_id']; action=run requires ['operation_id', 'params']",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "Action discriminator: list | get | validate | run",
+            "type": "string",
+            "enum": [
+              "list",
+              "get",
+              "validate",
+              "run"
+            ]
+          },
+          "limit": {
+            "description": "Maximum results.",
+            "type": "number"
+          },
+          "query": {
+            "description": "Operation search query.",
+            "type": "string"
+          },
+          "include_code": {
+            "description": "Include operation source code.",
+            "type": "boolean"
+          },
+          "max_code_chars": {
+            "description": "Limit operation code length.",
+            "type": "number"
+          },
+          "operation_id": {
+            "description": "Operation id.",
+            "type": "string"
+          },
+          "params": {
+            "description": "Operation input parameters.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "timeout_seconds": {
+            "description": "Operation timeout in seconds.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "csv_to_geojson",
+      "pack": "data",
+      "description": "Convert a CSV file with coordinate columns (latitude/longitude) to GeoJSON format. Auto-detects coordinate columns by name (lat, latitude, y, lng, lon, longitude, x, etc.).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "description": "Path to the input CSV file",
+            "type": "string"
+          },
+          "output_path": {
+            "description": "Path for the output GeoJSON file (default: same name with .geojson extension)",
+            "type": "string"
+          },
+          "lat_column": {
+            "description": "Override latitude column name (auto-detected if not provided)",
+            "type": "string"
+          },
+          "lng_column": {
+            "description": "Override longitude column name (auto-detected if not provided)",
+            "type": "string"
+          },
+          "delimiter": {
+            "description": "CSV delimiter (auto-detected if not provided, default: comma)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input_path"
+        ]
+      }
+    },
+    {
+      "name": "datasource_call",
+      "pack": "datasource",
+      "description": "Access curated GeoJSON data sources from a predefined catalog. Commands: list — list all sources (no params needed) get — get metadata: datasource_call(command='get', params='{\"name\": \"上海市\"}') fetch — download GeoJSON: datasource_call(command='fetch', ... ty-api.open-meteo.com/v1/air-quality?latitude=39.9&longitude=116.4&hourly=pm2_5,pm10,us_aqi",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "description": "Command: 'list', 'get', or 'fetch'.",
+            "type": "string"
+          },
+          "params": {
+            "description": "JSON string with command params. Example: '{\"name\": \"上海市\"}'. For \"list\" command, omit this.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "name": "add_layer",
+      "pack": "map",
+      "description": "Add a vector layer (GeoJSON, Shapefile or GeoPackage) to the map. Provide either a file path OR an inline GeoJSON dict. Returns a dict with layer_id, bbox, feature_count, and geometry_type. Pass the returned bbox to fly_to, or — simpler — use zoom_to_ ... ther. Use the returned renderer and renderer_reason when reporting which mode was selected.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "geojson_path": {
+            "description": "Path to a GeoJSON, Shapefile or GeoPackage file on disk.",
+            "type": "string"
+          },
+          "geojson": {
+            "description": "Inline GeoJSON content as a JSON-encoded string. Used if geojson_path is not provided.",
+            "type": "string"
+          },
+          "layer_id": {
+            "description": "Optional layer id. Auto-generated if omitted.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name shown in the layer panel.",
+            "type": "string"
+          },
+          "color": {
+            "description": "Fill / line color, e.g. '#ff6600'. Defaults to a system color.",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "Layer opacity 0.0-1.0. Default 0.8.",
+            "type": "number"
+          },
+          "fill_color": {
+            "description": "Polygon fill color, e.g. '#88ccff'.",
+            "type": "string"
+          },
+          "fill_opacity": {
+            "description": "Polygon fill opacity 0.0-1.0.",
+            "type": "number"
+          },
+          "line_color": {
+            "description": "Line color for line layers, or polygon outline color.",
+            "type": "string"
+          },
+          "line_width": {
+            "description": "Line width / polygon outline width in pixels.",
+            "type": "number"
+          },
+          "line_opacity": {
+            "description": "Line opacity 0.0-1.0.",
+            "type": "number"
+          },
+          "line_dasharray": {
+            "description": "Line dash pattern, e.g. [2, 2] for dashed lines.",
+            "type": "array",
+            "items": {}
+          },
+          "border_color": {
+            "description": "Polygon/point border color. Alias for stroke color.",
+            "type": "string"
+          },
+          "border_width": {
+            "description": "Polygon/point border width in pixels.",
+            "type": "number"
+          },
+          "border_opacity": {
+            "description": "Polygon/point border opacity 0.0-1.0.",
+            "type": "number"
+          },
+          "point_renderer": {
+            "description": "Point renderer preference. Auto selects after reading actual feature count; defaults to auto in the desktop Agent.",
+            "type": "string",
+            "enum": [
+              "auto",
+              "maplibre",
+              "deck-scatter"
+            ]
+          },
+          "point_color": {
+            "description": "Point fill color.",
+            "type": "string"
+          },
+          "point_size": {
+            "description": "Point radius in pixels.",
+            "type": "number"
+          },
+          "point_opacity": {
+            "description": "Point opacity 0.0-1.0.",
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "remove_layer",
+      "pack": "map",
+      "description": "Remove a previously added layer from the map by its layer_id.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "The layer id returned by add_layer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    {
+      "name": "query_features",
+      "pack": "map",
+      "description": "Query features from a current frontend vector layer by attribute, bbox, or point. Use this only when the user asks to inspect actual feature records; use list_layers/get_layer for layer inventory.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "Vector layer id from list_layers().",
+            "type": "string"
+          },
+          "filter": {
+            "description": "Optional filter dict: {'attribute': [{'field': str, 'op': '=', 'value': any}], 'bbox': [minx,miny,maxx,maxy], 'point': [lng,lat]}.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "limit": {
+            "description": "Maximum number of features to return. Default 1000.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    {
+      "name": "set_map_camera",
+      "pack": "map_3d",
+      "description": "Set the map camera fields directly. Use this for view-only changes, including 3D oblique view. Provide any subset of lng/lat, zoom, pitch, bearing, duration. pitch=0 is top-down 2D; pitch around 45-70 shows 3D extrusion layers clearly.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lng": {
+            "description": "Target longitude. Must be paired with lat.",
+            "type": "number"
+          },
+          "lat": {
+            "description": "Target latitude. Must be paired with lng.",
+            "type": "number"
+          },
+          "zoom": {
+            "description": "Target zoom level.",
+            "type": "number"
+          },
+          "pitch": {
+            "description": "Camera pitch in degrees, 0-85.",
+            "type": "number"
+          },
+          "bearing": {
+            "description": "Camera bearing/rotation in degrees.",
+            "type": "number"
+          },
+          "duration": {
+            "description": "Animation duration in ms.",
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "enter_3d_view",
+      "pack": "map_3d",
+      "description": "Switch the map into an oblique 3D viewing angle. This changes only the camera pitch/bearing/optional zoom; it does not change basemap or layer visibility. Use after extrusion rendering or when the user asks for 3D view.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pitch": {
+            "description": "Pitch in degrees. Default 60.",
+            "type": "number"
+          },
+          "bearing": {
+            "description": "Bearing in degrees. Default -25.",
+            "type": "number"
+          },
+          "zoom": {
+            "description": "Optional zoom level.",
+            "type": "number"
+          },
+          "duration": {
+            "description": "Animation duration in ms. Default 800.",
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "exit_3d_view",
+      "pack": "map_3d",
+      "description": "Return the map camera to top-down 2D view by resetting pitch and bearing.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "duration": {
+            "description": "Animation duration in ms. Default 600.",
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "set_basemap_visibility",
+      "pack": "map",
+      "description": "Show or hide the basemap without changing vector/raster layer visibility.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "visible": {
+            "description": "True to show the basemap, False to hide it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "visible"
+        ]
+      }
+    },
+    {
+      "name": "set_extrusion_style",
+      "pack": "map_3d",
+      "description": "Extrude polygon features into 3D using a numeric height field. Use this for buildings, 3D choropleths, or any user request involving '3D', 'extrude', '拉伸', '拔起', or building height. This is the canonical tool for layer extrusion; do not use set_layer_visual_variables for extrusion.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "Polygon layer id to extrude.",
+            "type": "string"
+          },
+          "height_field": {
+            "description": "Numeric field containing extrusion height, e.g. height or floors_m.",
+            "type": "string"
+          },
+          "height_multiplier": {
+            "description": "Multiplier applied to height_field. Use >1 when heights are too subtle.",
+            "type": "number"
+          },
+          "base_field": {
+            "description": "Optional numeric base/elevation field.",
+            "type": "string"
+          },
+          "color": {
+            "description": "Optional extrusion color, e.g. #f59e0b.",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "Optional extrusion opacity 0-1.",
+            "type": "number"
+          },
+          "enter_3d": {
+            "description": "Also tilt the map camera. Use true only when the user asks for 3D/oblique view or wants an angled preview.",
+            "type": "boolean"
+          },
+          "pitch": {
+            "description": "Camera pitch when enter_3d is true.",
+            "type": "number"
+          },
+          "bearing": {
+            "description": "Camera bearing when enter_3d is true.",
+            "type": "number"
+          },
+          "zoom": {
+            "description": "Optional zoom when entering 3D view.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "layer_id",
+          "height_field"
+        ]
+      }
+    },
+    {
+      "name": "set_layer_visual_variables",
+      "pack": "style",
+      "description": "Overlay field-driven size and/or opacity on an existing vector layer renderer. Use after set_categorized_style or set_graduated_style when color plus size/opacity are both needed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "The layer id to style.",
+            "type": "string"
+          },
+          "size_field": {
+            "description": "Numeric field mapped to point radius, line width, or polygon border width.",
+            "type": "string"
+          },
+          "size_method": {
+            "description": "Classification method for size: quantile, equal-interval, jenks, manual.",
+            "type": "string"
+          },
+          "size_classes": {
+            "description": "Number of size classes.",
+            "type": "number"
+          },
+          "size_range": {
+            "description": "Output size range, e.g. [3, 16] pixels.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "size_values": {
+            "description": "Explicit output size values per class.",
+            "type": "array",
+            "items": {}
+          },
+          "size_breaks": {
+            "description": "Manual numeric breaks for size classes.",
+            "type": "array",
+            "items": {}
+          },
+          "opacity_field": {
+            "description": "Numeric field mapped to feature opacity.",
+            "type": "string"
+          },
+          "opacity_method": {
+            "description": "Classification method for opacity: quantile, equal-interval, jenks, manual.",
+            "type": "string"
+          },
+          "opacity_classes": {
+            "description": "Number of opacity classes.",
+            "type": "number"
+          },
+          "opacity_range": {
+            "description": "Output opacity range, e.g. [0.25, 0.9].",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "opacity_values": {
+            "description": "Explicit output opacity values per class.",
+            "type": "array",
+            "items": {}
+          },
+          "opacity_breaks": {
+            "description": "Manual numeric breaks for opacity classes.",
+            "type": "array",
+            "items": {}
+          },
+          "sort_field": {
+            "description": "Numeric field controlling feature draw order inside the layer.",
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Feature draw order: 'descending' draws higher values on top; 'ascending' draws lower values on top.",
+            "type": "string"
+          },
+          "clear_size": {
+            "description": "Clear existing size visual variable.",
+            "type": "boolean"
+          },
+          "clear_opacity": {
+            "description": "Clear existing opacity visual variable.",
+            "type": "boolean"
+          },
+          "clear_sort": {
+            "description": "Clear existing feature draw order variable.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    {
+      "name": "highlight_features",
+      "pack": "style",
+      "description": "Create or replace a separate highlight overlay layer from features matching an attribute filter. This does not mutate the source layer style.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "Source layer id.",
+            "type": "string"
+          },
+          "attribute_filter": {
+            "description": "List of filters: [{'field':'type','op':'=','value':'Cafe'}].",
+            "type": "array",
+            "items": {}
+          },
+          "name": {
+            "description": "Highlight layer display name.",
+            "type": "string"
+          },
+          "color": {
+            "description": "Highlight color.",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "Highlight opacity.",
+            "type": "number"
+          },
+          "point_size": {
+            "description": "Point highlight radius.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    {
+      "name": "set_layer_order",
+      "pack": "style",
+      "description": "Move a layer to top/bottom or above/below another layer.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "Layer id to move.",
+            "type": "string"
+          },
+          "position": {
+            "description": "top, bottom, above, or below.",
+            "type": "string"
+          },
+          "target_layer_id": {
+            "description": "Target layer for above/below.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer_id",
+          "position"
+        ]
+      }
+    },
+    {
+      "name": "update_legend_spec",
+      "pack": "style",
+      "description": "Set stable legend metadata for a layer: title, labels, order, visibility.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layer_id": {
+            "description": "Layer id.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Legend title.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "Legend label overrides.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "order": {
+            "description": "Legend item order.",
+            "type": "array",
+            "items": {}
+          },
+          "visible": {
+            "description": "Whether this layer appears in legends.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    {
+      "name": "edit_file",
+      "pack": "file",
+      "description": "Edit a file by replacing old_string with new_string, or apply several independent edits to the same file in one atomic call with edits=[...]. Read the file with read_file first; edits are rejected if the file changed after that read. Exact matching is ... o changes are written. Use write_file for new files; edit_file for modifying existing ones.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "description": "Absolute path to the file to edit.",
+            "type": "string"
+          },
+          "old_string": {
+            "description": "Single-edit mode: exact text to replace (copy from read_file output). Omit when using edits.",
+            "type": "string"
+          },
+          "new_string": {
+            "description": "Single-edit mode: replacement text. Omit when using edits.",
+            "type": "string"
+          },
+          "replace_all": {
+            "description": "Single-edit default, or default for items in edits without replace_all (default false).",
+            "type": "boolean"
+          },
+          "edits": {
+            "description": "Batch mode: array of {old_string, new_string, replace_all?}. Applies sequentially and atomically to one file.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_string": {
+                  "type": "string"
+                },
+                "new_string": {
+                  "type": "string"
+                },
+                "replace_all": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "old_string",
+                "new_string"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "file_path",
+          "replace_all"
+        ]
+      }
+    },
+    {
+      "name": "create_directory",
+      "pack": "file",
+      "description": "Create a directory (and any missing parent directories). Equivalent to 'mkdir -p'.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Absolute path of the directory to create.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "delete_file",
+      "pack": "file",
+      "description": "Delete a file or directory. Use with caution — this cannot be undone.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Absolute path of the file or directory to delete.",
+            "type": "string"
+          },
+          "recursive": {
+            "description": "If True and path is a directory, delete recursively. Default False.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "recursive"
+        ]
+      }
+    },
+    {
+      "name": "move_file",
+      "pack": "file",
+      "description": "Move or rename a file or directory. Creates parent directories of the destination if needed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "description": "Absolute path of the source file or directory.",
+            "type": "string"
+          },
+          "dst": {
+            "description": "Absolute path of the destination.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "src",
+          "dst"
+        ]
+      }
+    },
+    {
+      "name": "copy_file",
+      "pack": "file",
+      "description": "Copy a file or directory. Creates parent directories of the destination if needed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "description": "Absolute path of the source file or directory.",
+            "type": "string"
+          },
+          "dst": {
+            "description": "Absolute path of the destination.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "src",
+          "dst"
+        ]
+      }
+    },
+    {
+      "name": "file_exists",
+      "pack": "file",
+      "description": "Check if a file or directory exists and return its metadata.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Absolute path to check.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "list_directory",
+      "pack": "file",
+      "description": "List files and subdirectories in a directory. Returns names, types, and sizes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Absolute path of the directory to list.",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Optional glob pattern to filter (e.g. '*.geojson'). Default: list all.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "pattern"
+        ]
+      }
+    },
+    {
+      "name": "inspect_dataset",
+      "pack": "data",
+      "description": "Inspect a local geospatial dataset (SHP/GPKG/GeoJSON/CSV/GeoTIFF) or a map layer before analysis: kind, CRS/unit, bbox, count, geometry validity, field types/null rates and a bounded sample preview. Use this first to answer 'can I buffer this by 500m? ... t to inspect it. Default mode is a bounded sample; full scans must be requested explicitly.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "description": "File path (relative to workspace) or 'layer:<layer_id>' or 'artifact:<artifactId>'. Exactly one source is required.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Explicit file path alias for source.",
+            "type": "string"
+          },
+          "layer_id": {
+            "description": "In-memory map layer id (sampled via authorized map RPC).",
+            "type": "string"
+          },
+          "artifact_id": {
+            "description": "Artifact id from the workspace artifact index.",
+            "type": "string"
+          },
+          "layer": {
+            "description": "Layer name for multi-layer datasets (GPKG); required when ambiguous.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "metadata = structure only; sample = bounded sample (default); full = bounded block scan.",
+            "type": "string",
+            "enum": [
+              "metadata",
+              "sample",
+              "full"
+            ]
+          },
+          "sample_size": {
+            "description": "Sample size, 1..10000. Default 1000.",
+            "type": "number"
+          },
+          "fields": {
+            "description": "Optional field whitelist. Default: schema only, no raw rows.",
+            "type": "array",
+            "items": {}
+          },
+          "include_preview": {
+            "description": "Include up to 3 raw sample rows (only for whitelisted fields).",
+            "type": "boolean"
+          },
+          "seed": {
+            "description": "Sampling seed recorded in the result.",
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "copy_operation_to_workspace",
+      "pack": "operation",
+      "description": "Copy a built-in read-only Operation into the current workspace as an editable draft. Use this when a built-in operation fails and the user asks to repair or customize the operation; after copying, use edit_operation on the workspace copy instead of writing one-off scripts.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "description": "Operation id to copy.",
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "Overwrite an existing workspace copy.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id"
+        ]
+      }
+    },
+    {
+      "name": "create_operation",
+      "pack": "operation",
+      "description": "Create a new draft reusable operation from code that already follows the standard --input/--output JSON protocol. Use this to persist a complex capability for future reuse.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "description": "Stable id, e.g. gnnwr_regression.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Human-readable operation name.",
+            "type": "string"
+          },
+          "description": {
+            "description": "What this operation does and when to use it.",
+            "type": "string"
+          },
+          "code": {
+            "description": "main.py source code implementing the standard protocol.",
+            "type": "string"
+          },
+          "input_schema": {
+            "description": "JSON object describing required params.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "output_schema": {
+            "description": "JSON object describing output contract.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "dependencies": {
+            "description": "Python package dependencies.",
+            "type": "array",
+            "items": {}
+          },
+          "overwrite": {
+            "description": "Overwrite an existing operation draft.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "name",
+          "code"
+        ]
+      }
+    },
+    {
+      "name": "edit_operation",
+      "pack": "operation",
+      "description": "Modify an existing reusable Operation after inspection or a failed run. Use this to fix main.py, schemas, dependencies, README, or metadata instead of abandoning the operation and writing one-off code. Built-in operations are read-only; create a workspace copy before editing them.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "description": "Existing operation id.",
+            "type": "string"
+          },
+          "code": {
+            "description": "Replacement main.py source code. Must implement the --input/--output JSON protocol.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Updated human-readable name.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Updated operation description.",
+            "type": "string"
+          },
+          "input_schema": {
+            "description": "Updated input contract.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "output_schema": {
+            "description": "Updated output contract.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "dependencies": {
+            "description": "Updated Python package dependencies.",
+            "type": "array",
+            "items": {}
+          },
+          "readme": {
+            "description": "Updated README.md content.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Updated status, usually draft after edits or validated after a successful run.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id"
+        ]
+      }
+    },
+    {
+      "name": "promote_script_to_operation",
+      "pack": "operation",
+      "description": "Package a persisted workspace Python script as a draft reusable Operation. The promoted main.py should be reviewed and adapted to the standard --input/--output protocol before stable reuse.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script_path": {
+            "description": "Workspace-relative or absolute .py script path.",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "Stable operation id. Defaults to script stem.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Human-readable operation name.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Operation description.",
+            "type": "string"
+          },
+          "input_schema": {
+            "description": "Input contract.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "output_schema": {
+            "description": "Output contract.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "dependencies": {
+            "description": "Python package dependencies.",
+            "type": "array",
+            "items": {}
+          },
+          "run_id": {
+            "description": "Source agent run id.",
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "Overwrite existing operation.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "script_path"
+        ]
+      }
+    },
+    {
+      "name": "osm_call",
+      "pack": "osm",
+      "description": "Download OpenStreetMap data via Overpass API. Pass the command name and JSON params. Available commands: overpass_query: Run a raw Overpass QL query and return GeoJSON. Params: query (Overpass QL, e.g. 'node[\"amenity\"=\"cafe\"](39.9,116.3,40.0,116.5);') ... text), limit (max results, default 5), timeout (seconds, default 45), retries (default 2).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "description": "Command name: 'overpass_query', 'download_bbox', 'download_features', 'search'",
+            "type": "string"
+          },
+          "params": {
+            "description": "JSON string of command parameters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "name": "read_file",
+      "pack": "file",
+      "description": "Read the contents of a file. Supports line-level pagination via offset/limit. Automatically detects binary files. If given a directory path, lists its contents (up to 100 entries). Prefer reading larger files in chunks rather than all at once.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "description": "Absolute path to the file to read.",
+            "type": "string"
+          },
+          "offset": {
+            "description": "1-indexed line number to start from (default 1).",
+            "type": "number"
+          },
+          "limit": {
+            "description": "Maximum number of lines to read (default 2000).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "file_path",
+          "offset",
+          "limit"
+        ]
+      }
+    },
+    {
+      "name": "list_scripts",
+      "pack": "code",
+      "description": "List persisted agent Python scripts under the workspace script/ directory. Use this before writing new code when a task may reuse or patch prior code.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "Optional fuzzy text filter over name/path/description.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Optional filter: error, ok.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum scripts to return. Default 20.",
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "read_script",
+      "pack": "code",
+      "description": "Read a persisted agent script by path/id and mark it as read for safe edit_file patching. Use before editing a reusable script.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script_path": {
+            "description": "Script path or id from list_scripts.",
+            "type": "string"
+          },
+          "max_chars": {
+            "description": "Maximum content characters. Default 20000.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "script_path"
+        ]
+      }
+    },
+    {
+      "name": "update_user_instructions",
+      "pack": "skill",
+      "description": "Append a learned user preference to the global user instructions. Use this when you notice a recurring pattern in the user's requests (e.g. preferred coordinate system, language, libraries, visualization style). Each entry should be ONE concise senten ... pecific context — only for preferences that should persist across ALL future conversations.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "description": "The preference to append (one sentence, e.g. 'User prefers CGCS2000 (EPSG:4490) as default CRS').",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      }
+    },
+    {
+      "name": "webfetch",
+      "pack": "web",
+      "description": "Fetch an HTTP/HTTPS URL and return text, markdown, or HTML. Use this for a specific URL. Use websearch when you need to discover pages. Large or non-text responses are rejected. Default format is markdown.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "description": "HTTP or HTTPS URL to fetch.",
+            "type": "string"
+          },
+          "format": {
+            "description": "Return format. Default markdown.",
+            "type": "string",
+            "enum": [
+              "markdown",
+              "text",
+              "html"
+            ]
+          },
+          "timeout": {
+            "description": "Timeout in seconds, default 30, max 120.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "websearch",
+      "pack": "web",
+      "description": "Search the web for current information beyond model knowledge. Returns result titles, URLs, snippets, and a markdown summary. Use webfetch on a selected URL when detailed page content is needed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "Search query.",
+            "type": "string"
+          },
+          "num_results": {
+            "description": "Number of results, default 8, max 20.",
+            "type": "number"
+          },
+          "timeout": {
+            "description": "Timeout in seconds, default 25, max 60.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "write_file",
+      "pack": "file",
+      "description": "Write content to a file. Existing files must be read with read_file first unless overwrite=true is explicitly used. Creates parent directories if needed. Preserves BOM of existing files. Runs formatter (black/ruff/prettier) if available and returns syntax diagnostics. Prefer this for creating new files; use edit_file for modifying existing ones.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "description": "Absolute path to the file to write.",
+            "type": "string"
+          },
+          "content": {
+            "description": "The full content to write to the file.",
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "Explicitly allow overwriting an existing file without prior read_file. Default false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file_path",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "execute_code",
+      "pack": "code",
+      "description": "Run Python in a sandbox ONLY when no other tool matches. Has numpy, pandas, geopandas, shapely, rasterio, matplotlib, seaborn and the registered OpenGIS tools as top-level functions; missing packages are auto-installed when permitted (don't downgrade method for that). code must be code-only Python: no reasoning, no comment narration, no Markdown fences, no <think> tags.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Raw executable Python only: no Markdown fences, hidden reasoning, planning prose, or strategy comments."
+          },
+          "persist": {
+            "type": "boolean",
+            "description": "Normal chat: persist as reusable/auditable script. false for one-off inspection."
+          },
+          "script_name": {
+            "type": "string",
+            "description": "Short semantic script name used in the persisted filename when persist is true."
+          },
+          "description": {
+            "type": "string",
+            "description": "Brief purpose/metadata for this code when persisted."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      }
+    },
+    {
+      "name": "run_script_file",
+      "pack": "code",
+      "description": "Run an existing persisted Python script file from the workspace script/ directory. Use after read_script/edit_file to rerun the same reusable code asset instead of copying it into a new execute_code call.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script_path": {
+            "type": "string",
+            "description": "Path or id of a .py script under the workspace script/ directory."
+          }
+        },
+        "required": [
+          "script_path"
+        ]
+      }
+    }
+  ],
+  "canonicalTools": {
+    "query_artifact": {
+      "type": "function",
+      "function": {
+        "name": "query_artifact",
+        "description": "Retrieve a bounded slice of a retained artifact (large tool output, JSON/GeoJSON) by artifact id. Use this instead of re-running an expensive tool when output was truncated. Supports field whitelist, row offset/limit and a bbox filter for GeoJSON features.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "artifact_id": {
+              "description": "Artifact id from a truncated tool output or the artifact index.",
+              "type": "string"
+            },
+            "fields": {
+              "description": "Optional property whitelist (for Vector rows).",
+              "type": "array",
+              "items": {}
+            },
+            "offset": {
+              "description": "Zero-based row/line offset.",
+              "type": "number"
+            },
+            "limit": {
+              "description": "Maximum rows/lines to return (1..500).",
+              "type": "number"
+            },
+            "bbox": {
+              "description": "[minX, minY, maxX, maxY] filter for GeoJSON features.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": [
+            "artifact_id"
+          ]
+        }
+      }
+    },
+    "map_capture": {
+      "type": "function",
+      "function": {
+        "name": "map_capture",
+        "description": "Render a high-resolution PNG from the project map without changing user view. Call map_compose action=plan first to obtain capture_px and optional inset_px. Use capture_id for map_compose. Optional bounds are [west, south, east, north] in WGS84.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "width_px": {
+              "description": "Capture width from plan.",
+              "type": "number"
+            },
+            "height_px": {
+              "description": "Capture height from plan.",
+              "type": "number"
+            },
+            "bounds": {
+              "description": "WGS84 bounds. Omit for current view.",
+              "type": "array",
+              "items": {}
+            },
+            "extent_layer_id": {
+              "description": "Frame a layer when bounds are omitted.",
+              "type": "string"
+            },
+            "visible_layers": {
+              "description": "Visible layer IDs. Omit to inherit.",
+              "type": "array",
+              "items": {}
+            },
+            "bearing": {
+              "description": "Map rotation in degrees.",
+              "type": "number"
+            },
+            "pitch": {
+              "description": "Tilt in degrees. Prefer zero for print maps.",
+              "type": "number"
+            },
+            "hide_basemap": {
+              "description": "Omit basemap and keep transparency.",
+              "type": "boolean"
+            },
+            "basemap_id": {
+              "description": "Built-in basemap override for the export only, when requested.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "width_px",
+            "height_px"
+          ]
+        }
+      }
+    },
+    "map_compose": {
+      "type": "function",
+      "function": {
+        "name": "map_compose",
+        "description": "Plan and publish map layouts. First use action=plan with settings for paper, orientation, dpi and template (academic, standard, modern, atlas). Capture the requested dimensions. Use action=export with the same settings plus capture_id and inset_captur ... view automatically. Give file references in the answer without embedding the preview again.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Layout operation.",
+              "type": "string",
+              "enum": [
+                "plan",
+                "export",
+                "get",
+                "update",
+                "series",
+                "geotiff",
+                "legacy_report"
+              ]
+            },
+            "settings": {
+              "description": "Layout settings or partial patch. Keys: paper, orientation, dpi, template, capture_id, inse ... e_font_size (points).",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "layout_id": {
+              "description": "Saved layout ID.",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Current revision for update; optional on get.",
+              "type": "number"
+            },
+            "pages": {
+              "description": "Series page overrides, each with capture_id and optional inset_capture_id, title, source.",
+              "type": "array",
+              "items": {}
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "inspect_layer": {
+      "type": "function",
+      "function": {
+        "name": "inspect_layer",
+        "description": "Read map layer inventory or one layer's metadata. action=list; action=get requires ['layer_id']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: list | get",
+              "type": "string",
+              "enum": [
+                "list",
+                "get"
+              ]
+            },
+            "layer_id": {
+              "description": "Layer id from list_layers / inspect_layer.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "map_view": {
+      "type": "function",
+      "function": {
+        "name": "map_view",
+        "description": "Read the map state or move the camera. action=get_state; action=fly_to; action=zoom_to_layer requires ['layer_id']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: get_state | fly_to | zoom_to_layer",
+              "type": "string",
+              "enum": [
+                "get_state",
+                "fly_to",
+                "zoom_to_layer"
+              ]
+            },
+            "bbox": {
+              "description": "Bounding box [minX, minY, maxX, maxY].",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "bearing": {
+              "description": "Camera bearing.",
+              "type": "number"
+            },
+            "duration": {
+              "description": "Animation duration in ms.",
+              "type": "number"
+            },
+            "lat": {
+              "description": "Latitude / y.",
+              "type": "number"
+            },
+            "lng": {
+              "description": "Longitude / x.",
+              "type": "number"
+            },
+            "pitch": {
+              "description": "Camera pitch.",
+              "type": "number"
+            },
+            "zoom": {
+              "description": "Zoom level.",
+              "type": "number"
+            },
+            "layer_id": {
+              "description": "Layer id from list_layers / inspect_layer.",
+              "type": "string"
+            },
+            "padding": {
+              "description": "Padding around the zoom target.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "style_layer": {
+      "type": "function",
+      "function": {
+        "name": "style_layer",
+        "description": "Update layer appearance, labels or attribute filters. action=update requires ['layer_id']; action=label requires ['layer_id']; action=filter requires ['layer_id']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: update | label | filter",
+              "type": "string",
+              "enum": [
+                "update",
+                "label",
+                "filter"
+              ]
+            },
+            "border_color": {
+              "description": "Border color.",
+              "type": "string"
+            },
+            "border_opacity": {
+              "description": "Border opacity 0..1.",
+              "type": "number"
+            },
+            "border_width": {
+              "description": "Border width.",
+              "type": "number"
+            },
+            "color": {
+              "description": "Color.",
+              "type": "string"
+            },
+            "fill_color": {
+              "description": "Fill color.",
+              "type": "string"
+            },
+            "fill_opacity": {
+              "description": "Fill opacity 0..1.",
+              "type": "number"
+            },
+            "layer_id": {
+              "description": "Layer id from list_layers / inspect_layer.",
+              "type": "string"
+            },
+            "line_color": {
+              "description": "Line color.",
+              "type": "string"
+            },
+            "line_dasharray": {
+              "description": "Dash pattern.",
+              "type": "array",
+              "items": {}
+            },
+            "line_opacity": {
+              "description": "Line opacity 0..1.",
+              "type": "number"
+            },
+            "line_width": {
+              "description": "Line width.",
+              "type": "number"
+            },
+            "opacity": {
+              "description": "Opacity 0..1.",
+              "type": "number"
+            },
+            "point_color": {
+              "description": "Point color.",
+              "type": "string"
+            },
+            "point_opacity": {
+              "description": "Point opacity 0..1.",
+              "type": "number"
+            },
+            "point_size": {
+              "description": "Point radius.",
+              "type": "number"
+            },
+            "visible": {
+              "description": "Visibility flag.",
+              "type": "boolean"
+            },
+            "field": {
+              "description": "Attribute field name.",
+              "type": "string"
+            },
+            "font_size": {
+              "description": "Label font size.",
+              "type": "number"
+            },
+            "halo_color": {
+              "description": "Label halo color.",
+              "type": "string"
+            },
+            "halo_width": {
+              "description": "Label halo width.",
+              "type": "number"
+            },
+            "attribute_filter": {
+              "description": "Array of {field, op, value} attribute filters.",
+              "type": "array",
+              "items": {}
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "render_thematic": {
+      "type": "function",
+      "function": {
+        "name": "render_thematic",
+        "description": "Apply categorized, graduated, or deck.gl scatter styling. Categorized and graduated keep deck.gl on existing scatter layers. Use aggregate for heatmap, heatmap-3d, hexagon, or grid. Restore returns to the style from before deck.gl. action=aggregate re ... categorized requires ['field', 'layer_id']; action=graduated requires ['field', 'layer_id']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: aggregate | scatter | restore | categorized | graduated",
+              "type": "string",
+              "enum": [
+                "aggregate",
+                "scatter",
+                "restore",
+                "categorized",
+                "graduated"
+              ]
+            },
+            "aggregation_mode": {
+              "description": "One of heatmap, heatmap-3d, hexagon, grid.",
+              "type": "string"
+            },
+            "color_range": {
+              "description": "Two to twelve CSS colors, ordered low to high.",
+              "type": "array",
+              "items": {}
+            },
+            "elevation_scale": {
+              "description": "Height multiplier for heatmap-3d.",
+              "type": "number"
+            },
+            "field": {
+              "description": "Attribute field name.",
+              "type": "string"
+            },
+            "layer_id": {
+              "description": "Layer id from list_layers / inspect_layer.",
+              "type": "string"
+            },
+            "radius_px": {
+              "description": "Scatter or smooth heatmap radius in CSS pixels.",
+              "type": "number"
+            },
+            "size_m": {
+              "description": "Hexagon radius or square cell side in meters.",
+              "type": "number"
+            },
+            "statistic": {
+              "description": "One of count, sum, mean. Sum and mean require field.",
+              "type": "string"
+            },
+            "color": {
+              "description": "Color.",
+              "type": "string"
+            },
+            "categories": {
+              "description": "Explicit category order.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "colors": {
+              "description": "Explicit category color mapping.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "max_categories": {
+              "description": "Maximum number of categories.",
+              "type": "number"
+            },
+            "other_color": {
+              "description": "Color for other categories.",
+              "type": "string"
+            },
+            "breaks": {
+              "description": "Manual class breaks.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "classes": {
+              "description": "Number of classes.",
+              "type": "number"
+            },
+            "method": {
+              "description": "Classification method (quantile, equal-interval, jenks).",
+              "type": "string"
+            },
+            "palette": {
+              "description": "Named palette or list of colors.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "raster": {
+      "type": "function",
+      "function": {
+        "name": "raster",
+        "description": "Add a raster layer, read its info, or set its style. action=add; action=info; action=style requires ['layer_id']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: add | info | style",
+              "type": "string",
+              "enum": [
+                "add",
+                "info",
+                "style"
+              ]
+            },
+            "band": {
+              "description": "Raster band index.",
+              "type": "number"
+            },
+            "file_path": {
+              "description": "Alternative raster file path.",
+              "type": "string"
+            },
+            "max": {
+              "description": "Stretch maximum.",
+              "type": "number"
+            },
+            "min": {
+              "description": "Stretch minimum.",
+              "type": "number"
+            },
+            "name": {
+              "description": "Layer display name.",
+              "type": "string"
+            },
+            "opacity": {
+              "description": "Opacity 0..1.",
+              "type": "number"
+            },
+            "path": {
+              "description": "File path.",
+              "type": "string"
+            },
+            "ramp": {
+              "description": "Color ramp name.",
+              "type": "string"
+            },
+            "raster_path": {
+              "description": "Alternative raster path.",
+              "type": "string"
+            },
+            "render_mode": {
+              "description": "Raster render mode.",
+              "type": "string"
+            },
+            "reverse": {
+              "description": "Reverse the ramp.",
+              "type": "boolean"
+            },
+            "stops": {
+              "description": "Custom color stops.",
+              "type": "array",
+              "items": {}
+            },
+            "stops_unit": {
+              "description": "Stop unit (value or percent).",
+              "type": "string"
+            },
+            "layer_id": {
+              "description": "Layer id from list_layers / inspect_layer.",
+              "type": "string"
+            },
+            "mode": {
+              "description": "Raster style mode.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "search_files": {
+      "type": "function",
+      "function": {
+        "name": "search_files",
+        "description": "Find files by name (glob) or content (grep), bounded to the workspace. action=glob requires ['path', 'pattern']; action=grep requires ['include', 'path', 'pattern']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: glob | grep",
+              "type": "string",
+              "enum": [
+                "glob",
+                "grep"
+              ]
+            },
+            "path": {
+              "description": "File path.",
+              "type": "string"
+            },
+            "pattern": {
+              "description": "Glob pattern or grep regex.",
+              "type": "string"
+            },
+            "include": {
+              "description": "grep include glob (e.g. '*.py').",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "operation": {
+      "type": "function",
+      "function": {
+        "name": "operation",
+        "description": "List, inspect, validate or run a reusable Operation. action=list; action=get requires ['operation_id']; action=validate requires ['operation_id']; action=run requires ['operation_id', 'params']",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action discriminator: list | get | validate | run",
+              "type": "string",
+              "enum": [
+                "list",
+                "get",
+                "validate",
+                "run"
+              ]
+            },
+            "limit": {
+              "description": "Maximum results.",
+              "type": "number"
+            },
+            "query": {
+              "description": "Operation search query.",
+              "type": "string"
+            },
+            "include_code": {
+              "description": "Include operation source code.",
+              "type": "boolean"
+            },
+            "max_code_chars": {
+              "description": "Limit operation code length.",
+              "type": "number"
+            },
+            "operation_id": {
+              "description": "Operation id.",
+              "type": "string"
+            },
+            "params": {
+              "description": "Operation input parameters.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "timeout_seconds": {
+              "description": "Operation timeout in seconds.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    },
+    "csv_to_geojson": {
+      "type": "function",
+      "function": {
+        "name": "csv_to_geojson",
+        "description": "Convert a CSV file with coordinate columns (latitude/longitude) to GeoJSON format. Auto-detects coordinate columns by name (lat, latitude, y, lng, lon, longitude, x, etc.).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "input_path": {
+              "description": "Path to the input CSV file",
+              "type": "string"
+            },
+            "output_path": {
+              "description": "Path for the output GeoJSON file (default: same name with .geojson extension)",
+              "type": "string"
+            },
+            "lat_column": {
+              "description": "Override latitude column name (auto-detected if not provided)",
+              "type": "string"
+            },
+            "lng_column": {
+              "description": "Override longitude column name (auto-detected if not provided)",
+              "type": "string"
+            },
+            "delimiter": {
+              "description": "CSV delimiter (auto-detected if not provided, default: comma)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "input_path"
+          ]
+        }
+      }
+    },
+    "datasource_call": {
+      "type": "function",
+      "function": {
+        "name": "datasource_call",
+        "description": "Access curated GeoJSON data sources from a predefined catalog. Commands: list — list all sources (no params needed) get — get metadata: datasource_call(command='get', params='{\"name\": \"上海市\"}') fetch — download GeoJSON: datasource_call(command='fetch', ... ty-api.open-meteo.com/v1/air-quality?latitude=39.9&longitude=116.4&hourly=pm2_5,pm10,us_aqi",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "description": "Command: 'list', 'get', or 'fetch'.",
+              "type": "string"
+            },
+            "params": {
+              "description": "JSON string with command params. Example: '{\"name\": \"上海市\"}'. For \"list\" command, omit this.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ]
+        }
+      }
+    },
+    "add_layer": {
+      "type": "function",
+      "function": {
+        "name": "add_layer",
+        "description": "Add a vector layer (GeoJSON, Shapefile or GeoPackage) to the map. Provide either a file path OR an inline GeoJSON dict. Returns a dict with layer_id, bbox, feature_count, and geometry_type. Pass the returned bbox to fly_to, or — simpler — use zoom_to_ ... ther. Use the returned renderer and renderer_reason when reporting which mode was selected.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "geojson_path": {
+              "description": "Path to a GeoJSON, Shapefile or GeoPackage file on disk.",
+              "type": "string"
+            },
+            "geojson": {
+              "description": "Inline GeoJSON content as a JSON-encoded string. Used if geojson_path is not provided.",
+              "type": "string"
+            },
+            "layer_id": {
+              "description": "Optional layer id. Auto-generated if omitted.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Display name shown in the layer panel.",
+              "type": "string"
+            },
+            "color": {
+              "description": "Fill / line color, e.g. '#ff6600'. Defaults to a system color.",
+              "type": "string"
+            },
+            "opacity": {
+              "description": "Layer opacity 0.0-1.0. Default 0.8.",
+              "type": "number"
+            },
+            "fill_color": {
+              "description": "Polygon fill color, e.g. '#88ccff'.",
+              "type": "string"
+            },
+            "fill_opacity": {
+              "description": "Polygon fill opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "line_color": {
+              "description": "Line color for line layers, or polygon outline color.",
+              "type": "string"
+            },
+            "line_width": {
+              "description": "Line width / polygon outline width in pixels.",
+              "type": "number"
+            },
+            "line_opacity": {
+              "description": "Line opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "line_dasharray": {
+              "description": "Line dash pattern, e.g. [2, 2] for dashed lines.",
+              "type": "array",
+              "items": {}
+            },
+            "border_color": {
+              "description": "Polygon/point border color. Alias for stroke color.",
+              "type": "string"
+            },
+            "border_width": {
+              "description": "Polygon/point border width in pixels.",
+              "type": "number"
+            },
+            "border_opacity": {
+              "description": "Polygon/point border opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "point_renderer": {
+              "description": "Point renderer preference. Auto selects after reading actual feature count; defaults to auto in the desktop Agent.",
+              "type": "string",
+              "enum": [
+                "auto",
+                "maplibre",
+                "deck-scatter"
+              ]
+            },
+            "point_color": {
+              "description": "Point fill color.",
+              "type": "string"
+            },
+            "point_size": {
+              "description": "Point radius in pixels.",
+              "type": "number"
+            },
+            "point_opacity": {
+              "description": "Point opacity 0.0-1.0.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "remove_layer": {
+      "type": "function",
+      "function": {
+        "name": "remove_layer",
+        "description": "Remove a previously added layer from the map by its layer_id.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "The layer id returned by add_layer.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "list_layers": {
+      "type": "function",
+      "function": {
+        "name": "list_layers",
+        "description": "Read the current frontend map layer list. Use this whenever the user asks what layers are on the map, how many layers exist, or asks for current layer ids/names.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    "get_layer": {
+      "type": "function",
+      "function": {
+        "name": "get_layer",
+        "description": "Read metadata for one current frontend map layer by id. Use after list_layers when you need bbox, geometry type, fields, visibility, or renderer/style information.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Layer id from list_layers().",
+              "type": "string"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "query_features": {
+      "type": "function",
+      "function": {
+        "name": "query_features",
+        "description": "Query features from a current frontend vector layer by attribute, bbox, or point. Use this only when the user asks to inspect actual feature records; use list_layers/get_layer for layer inventory.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Vector layer id from list_layers().",
+              "type": "string"
+            },
+            "filter": {
+              "description": "Optional filter dict: {'attribute': [{'field': str, 'op': '=', 'value': any}], 'bbox': [minx,miny,maxx,maxy], 'point': [lng,lat]}.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "limit": {
+              "description": "Maximum number of features to return. Default 1000.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "fly_to": {
+      "type": "function",
+      "function": {
+        "name": "fly_to",
+        "description": "Animate the map camera to a target. Provide either (lng, lat) plus optional zoom, OR a bbox [minx, miny, maxx, maxy] to fit. Use after add_layer to focus the user. TIP: If you just added a layer, zoom_to_layer(layer_id) is simpler.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lng": {
+              "description": "Target longitude.",
+              "type": "number"
+            },
+            "lat": {
+              "description": "Target latitude.",
+              "type": "number"
+            },
+            "zoom": {
+              "description": "Target zoom level (0-22).",
+              "type": "number"
+            },
+            "pitch": {
+              "description": "Camera pitch in degrees (0=top-down, 45-70=oblique 3D).",
+              "type": "number"
+            },
+            "bearing": {
+              "description": "Camera bearing/rotation in degrees.",
+              "type": "number"
+            },
+            "bbox": {
+              "description": "Bounding box as a list [minx, miny, maxx, maxy] OR a JSON-encoded string. Overrides lng/lat.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "duration": {
+              "description": "Animation duration in ms. Default 1500.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "set_map_camera": {
+      "type": "function",
+      "function": {
+        "name": "set_map_camera",
+        "description": "Set the map camera fields directly. Use this for view-only changes, including 3D oblique view. Provide any subset of lng/lat, zoom, pitch, bearing, duration. pitch=0 is top-down 2D; pitch around 45-70 shows 3D extrusion layers clearly.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lng": {
+              "description": "Target longitude. Must be paired with lat.",
+              "type": "number"
+            },
+            "lat": {
+              "description": "Target latitude. Must be paired with lng.",
+              "type": "number"
+            },
+            "zoom": {
+              "description": "Target zoom level.",
+              "type": "number"
+            },
+            "pitch": {
+              "description": "Camera pitch in degrees, 0-85.",
+              "type": "number"
+            },
+            "bearing": {
+              "description": "Camera bearing/rotation in degrees.",
+              "type": "number"
+            },
+            "duration": {
+              "description": "Animation duration in ms.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "enter_3d_view": {
+      "type": "function",
+      "function": {
+        "name": "enter_3d_view",
+        "description": "Switch the map into an oblique 3D viewing angle. This changes only the camera pitch/bearing/optional zoom; it does not change basemap or layer visibility. Use after extrusion rendering or when the user asks for 3D view.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pitch": {
+              "description": "Pitch in degrees. Default 60.",
+              "type": "number"
+            },
+            "bearing": {
+              "description": "Bearing in degrees. Default -25.",
+              "type": "number"
+            },
+            "zoom": {
+              "description": "Optional zoom level.",
+              "type": "number"
+            },
+            "duration": {
+              "description": "Animation duration in ms. Default 800.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "exit_3d_view": {
+      "type": "function",
+      "function": {
+        "name": "exit_3d_view",
+        "description": "Return the map camera to top-down 2D view by resetting pitch and bearing.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "duration": {
+              "description": "Animation duration in ms. Default 600.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "zoom_to_layer": {
+      "type": "function",
+      "function": {
+        "name": "zoom_to_layer",
+        "description": "Fit the map camera to the extent of a previously-added layer. This is the simplest way to focus on a layer you just added — no need to compute bbox manually. Internally uses the bbox captured by add_layer.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "The layer id returned by add_layer (via info['layer_id']).",
+              "type": "string"
+            },
+            "duration": {
+              "description": "Animation duration in ms. Default 1500.",
+              "type": "number"
+            },
+            "padding": {
+              "description": "Extra padding in pixels around the bbox when fitting. Default 40.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "set_basemap_visibility": {
+      "type": "function",
+      "function": {
+        "name": "set_basemap_visibility",
+        "description": "Show or hide the basemap without changing vector/raster layer visibility.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "visible": {
+              "description": "True to show the basemap, False to hide it.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "visible"
+          ]
+        }
+      }
+    },
+    "get_map_state": {
+      "type": "function",
+      "function": {
+        "name": "get_map_state",
+        "description": "Read current map camera and basemap state without changing the map. Use this when the user asks about current zoom/location, whether the basemap is visible, or before making camera/layout decisions.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    "update_layer_style": {
+      "type": "function",
+      "function": {
+        "name": "update_layer_style",
+        "description": "Change color, opacity, line/border width, point size, or visibility of an existing vector/raster layer.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "The layer id to update.",
+              "type": "string"
+            },
+            "color": {
+              "description": "New color, e.g. '#3388ff'.",
+              "type": "string"
+            },
+            "opacity": {
+              "description": "New opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "fill_color": {
+              "description": "Polygon fill color.",
+              "type": "string"
+            },
+            "fill_opacity": {
+              "description": "Polygon fill opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "line_color": {
+              "description": "Line color for line layers, or polygon outline color.",
+              "type": "string"
+            },
+            "line_width": {
+              "description": "Line width / polygon outline width in pixels.",
+              "type": "number"
+            },
+            "line_opacity": {
+              "description": "Line opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "line_dasharray": {
+              "description": "Line dash pattern, e.g. [2, 2] for dashed lines.",
+              "type": "array",
+              "items": {}
+            },
+            "border_color": {
+              "description": "Polygon/point border color.",
+              "type": "string"
+            },
+            "border_width": {
+              "description": "Polygon/point border width in pixels.",
+              "type": "number"
+            },
+            "border_opacity": {
+              "description": "Polygon/point border opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "point_color": {
+              "description": "Point fill color.",
+              "type": "string"
+            },
+            "point_size": {
+              "description": "Point radius in pixels.",
+              "type": "number"
+            },
+            "point_opacity": {
+              "description": "Point opacity 0.0-1.0.",
+              "type": "number"
+            },
+            "visible": {
+              "description": "Show / hide the layer.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "set_point_aggregation": {
+      "type": "function",
+      "function": {
+        "name": "set_point_aggregation",
+        "description": "Render a Point layer as a smooth density heatmap, extruded 3D heatmap, hexagonal aggregation, or square-grid aggregation.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Point layer ID.",
+              "type": "string"
+            },
+            "aggregation_mode": {
+              "description": "heatmap is smooth density; heatmap-3d uses extruded hexagons.",
+              "type": "string",
+              "enum": [
+                "heatmap",
+                "heatmap-3d",
+                "hexagon",
+                "grid"
+              ]
+            },
+            "statistic": {
+              "description": "Default count.",
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "mean"
+              ]
+            },
+            "field": {
+              "description": "Numeric field for sum or mean.",
+              "type": "string"
+            },
+            "radius_px": {
+              "description": "Smooth heatmap radius in pixels.",
+              "type": "number"
+            },
+            "size_m": {
+              "description": "Hexagon radius or grid cell side in meters.",
+              "type": "number"
+            },
+            "elevation_scale": {
+              "description": "3D height multiplier.",
+              "type": "number"
+            },
+            "color_range": {
+              "description": "Two to twelve colors, low to high.",
+              "type": "array",
+              "items": {}
+            }
+          },
+          "required": [
+            "layer_id",
+            "aggregation_mode"
+          ]
+        }
+      }
+    },
+    "set_scatter_style": {
+      "type": "function",
+      "function": {
+        "name": "set_scatter_style",
+        "description": "Render a point layer with deck.gl scatterplot styling.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Point layer ID.",
+              "type": "string"
+            },
+            "radius_px": {
+              "description": "Point radius in CSS pixels.",
+              "type": "number"
+            },
+            "color": {
+              "description": "Point color.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "restore_thematic_style": {
+      "type": "function",
+      "function": {
+        "name": "restore_thematic_style",
+        "description": "Restore the style a point layer had before it entered a deck.gl visualization.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Point layer ID.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "set_graduated_style": {
+      "type": "function",
+      "function": {
+        "name": "set_graduated_style",
+        "description": "Apply graduated (choropleth) styling to a vector layer. Colors features by a numeric field using classification.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "The layer id to style.",
+              "type": "string"
+            },
+            "field": {
+              "description": "Numeric field name to classify by (e.g. 'population', 'area').",
+              "type": "string"
+            },
+            "method": {
+              "description": "Classification method: 'quantile', 'equal-interval', 'jenks', or 'manual'.",
+              "type": "string"
+            },
+            "classes": {
+              "description": "Number of classes (2-12).",
+              "type": "number"
+            },
+            "palette": {
+              "description": "Color ramp name, comma-separated colors, or array of hex colors. Options: viridis, plasma, ... spectral, tableau10.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "breaks": {
+              "description": "Manual numeric breaks. If provided, method becomes 'manual' unless explicitly set.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "layer_id",
+            "field"
+          ]
+        }
+      }
+    },
+    "set_categorized_style": {
+      "type": "function",
+      "function": {
+        "name": "set_categorized_style",
+        "description": "Apply categorized styling to a vector layer. Assigns unique colors to each unique value of a text/enum field.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "The layer id to style.",
+              "type": "string"
+            },
+            "field": {
+              "description": "Categorical field name (e.g. 'type', 'land_use').",
+              "type": "string"
+            },
+            "max_categories": {
+              "description": "Max unique categories before grouping as 'other' (1-64).",
+              "type": "number"
+            },
+            "other_color": {
+              "description": "Color for values beyond max_categories.",
+              "type": "string"
+            },
+            "colors": {
+              "description": "Explicit category color mapping as dict/JSON: {'Cafe':'#ef4444'}.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "categories": {
+              "description": "Optional fixed category order / whitelist.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "layer_id",
+            "field"
+          ]
+        }
+      }
+    },
+    "set_extrusion_style": {
+      "type": "function",
+      "function": {
+        "name": "set_extrusion_style",
+        "description": "Extrude polygon features into 3D using a numeric height field. Use this for buildings, 3D choropleths, or any user request involving '3D', 'extrude', '拉伸', '拔起', or building height. This is the canonical tool for layer extrusion; do not use set_layer_visual_variables for extrusion.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Polygon layer id to extrude.",
+              "type": "string"
+            },
+            "height_field": {
+              "description": "Numeric field containing extrusion height, e.g. height or floors_m.",
+              "type": "string"
+            },
+            "height_multiplier": {
+              "description": "Multiplier applied to height_field. Use >1 when heights are too subtle.",
+              "type": "number"
+            },
+            "base_field": {
+              "description": "Optional numeric base/elevation field.",
+              "type": "string"
+            },
+            "color": {
+              "description": "Optional extrusion color, e.g. #f59e0b.",
+              "type": "string"
+            },
+            "opacity": {
+              "description": "Optional extrusion opacity 0-1.",
+              "type": "number"
+            },
+            "enter_3d": {
+              "description": "Also tilt the map camera. Use true only when the user asks for 3D/oblique view or wants an angled preview.",
+              "type": "boolean"
+            },
+            "pitch": {
+              "description": "Camera pitch when enter_3d is true.",
+              "type": "number"
+            },
+            "bearing": {
+              "description": "Camera bearing when enter_3d is true.",
+              "type": "number"
+            },
+            "zoom": {
+              "description": "Optional zoom when entering 3D view.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "layer_id",
+            "height_field"
+          ]
+        }
+      }
+    },
+    "set_layer_visual_variables": {
+      "type": "function",
+      "function": {
+        "name": "set_layer_visual_variables",
+        "description": "Overlay field-driven size and/or opacity on an existing vector layer renderer. Use after set_categorized_style or set_graduated_style when color plus size/opacity are both needed.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "The layer id to style.",
+              "type": "string"
+            },
+            "size_field": {
+              "description": "Numeric field mapped to point radius, line width, or polygon border width.",
+              "type": "string"
+            },
+            "size_method": {
+              "description": "Classification method for size: quantile, equal-interval, jenks, manual.",
+              "type": "string"
+            },
+            "size_classes": {
+              "description": "Number of size classes.",
+              "type": "number"
+            },
+            "size_range": {
+              "description": "Output size range, e.g. [3, 16] pixels.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "size_values": {
+              "description": "Explicit output size values per class.",
+              "type": "array",
+              "items": {}
+            },
+            "size_breaks": {
+              "description": "Manual numeric breaks for size classes.",
+              "type": "array",
+              "items": {}
+            },
+            "opacity_field": {
+              "description": "Numeric field mapped to feature opacity.",
+              "type": "string"
+            },
+            "opacity_method": {
+              "description": "Classification method for opacity: quantile, equal-interval, jenks, manual.",
+              "type": "string"
+            },
+            "opacity_classes": {
+              "description": "Number of opacity classes.",
+              "type": "number"
+            },
+            "opacity_range": {
+              "description": "Output opacity range, e.g. [0.25, 0.9].",
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "opacity_values": {
+              "description": "Explicit output opacity values per class.",
+              "type": "array",
+              "items": {}
+            },
+            "opacity_breaks": {
+              "description": "Manual numeric breaks for opacity classes.",
+              "type": "array",
+              "items": {}
+            },
+            "sort_field": {
+              "description": "Numeric field controlling feature draw order inside the layer.",
+              "type": "string"
+            },
+            "sort_order": {
+              "description": "Feature draw order: 'descending' draws higher values on top; 'ascending' draws lower values on top.",
+              "type": "string"
+            },
+            "clear_size": {
+              "description": "Clear existing size visual variable.",
+              "type": "boolean"
+            },
+            "clear_opacity": {
+              "description": "Clear existing opacity visual variable.",
+              "type": "boolean"
+            },
+            "clear_sort": {
+              "description": "Clear existing feature draw order variable.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "set_layer_filter": {
+      "type": "function",
+      "function": {
+        "name": "set_layer_filter",
+        "description": "Apply or clear an attribute display filter on a map layer without deleting data.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Layer id.",
+              "type": "string"
+            },
+            "attribute_filter": {
+              "description": "List of filters: [{'field':'rating','op':'>=','value':4.5}]. Pass null/omit to clear.",
+              "type": "array",
+              "items": {}
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "set_layer_label": {
+      "type": "function",
+      "function": {
+        "name": "set_layer_label",
+        "description": "Show, update, or hide labels for a vector layer while preserving its existing renderer.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Layer id.",
+              "type": "string"
+            },
+            "field": {
+              "description": "Property field used as label text.",
+              "type": "string"
+            },
+            "visible": {
+              "description": "False hides labels.",
+              "type": "boolean"
+            },
+            "font_size": {
+              "description": "Label font size in pixels.",
+              "type": "number"
+            },
+            "color": {
+              "description": "Label text color.",
+              "type": "string"
+            },
+            "halo_color": {
+              "description": "Text halo color.",
+              "type": "string"
+            },
+            "halo_width": {
+              "description": "Text halo width.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "highlight_features": {
+      "type": "function",
+      "function": {
+        "name": "highlight_features",
+        "description": "Create or replace a separate highlight overlay layer from features matching an attribute filter. This does not mutate the source layer style.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Source layer id.",
+              "type": "string"
+            },
+            "attribute_filter": {
+              "description": "List of filters: [{'field':'type','op':'=','value':'Cafe'}].",
+              "type": "array",
+              "items": {}
+            },
+            "name": {
+              "description": "Highlight layer display name.",
+              "type": "string"
+            },
+            "color": {
+              "description": "Highlight color.",
+              "type": "string"
+            },
+            "opacity": {
+              "description": "Highlight opacity.",
+              "type": "number"
+            },
+            "point_size": {
+              "description": "Point highlight radius.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "set_layer_order": {
+      "type": "function",
+      "function": {
+        "name": "set_layer_order",
+        "description": "Move a layer to top/bottom or above/below another layer.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Layer id to move.",
+              "type": "string"
+            },
+            "position": {
+              "description": "top, bottom, above, or below.",
+              "type": "string"
+            },
+            "target_layer_id": {
+              "description": "Target layer for above/below.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "layer_id",
+            "position"
+          ]
+        }
+      }
+    },
+    "update_legend_spec": {
+      "type": "function",
+      "function": {
+        "name": "update_legend_spec",
+        "description": "Set stable legend metadata for a layer: title, labels, order, visibility.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Layer id.",
+              "type": "string"
+            },
+            "title": {
+              "description": "Legend title.",
+              "type": "string"
+            },
+            "labels": {
+              "description": "Legend label overrides.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "order": {
+              "description": "Legend item order.",
+              "type": "array",
+              "items": {}
+            },
+            "visible": {
+              "description": "Whether this layer appears in legends.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "add_raster": {
+      "type": "function",
+      "function": {
+        "name": "add_raster",
+        "description": "Add a raster layer to the map. Use render_mode='tiles' for large rasters or non-trivial CRS because the backend reads windowed XYZ tiles with rasterio. Use frontend for small GeoTIFFs when direct browser rendering is enough. Returns a dict with layer_id.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Path to a GeoTIFF (.tif/.tiff) file on disk. Preferred parameter.",
+              "type": "string"
+            },
+            "raster_path": {
+              "description": "Alias for path. Use only if you naturally refer to the file as raster_path.",
+              "type": "string"
+            },
+            "file_path": {
+              "description": "Alias for path.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Display name shown in the layer panel. Defaults to file stem.",
+              "type": "string"
+            },
+            "opacity": {
+              "description": "Layer opacity 0.0-1.0. Default 1.0.",
+              "type": "number"
+            },
+            "render_mode": {
+              "description": "auto (default), frontend, backend, or tiles. tiles is best for large/multi-format rasters; ... ders one preview PNG.",
+              "type": "string"
+            },
+            "ramp": {
+              "description": "Color ramp for single-band raster display, e.g. viridis, magma, plasma, inferno, turbo, gray, terrain, spectral.",
+              "type": "string"
+            },
+            "band": {
+              "description": "1-based band index for single-band rendering.",
+              "type": "number"
+            },
+            "stops": {
+              "description": "Custom color/alpha stops. For agent calls, value is a source pixel value by default, e.g. b ... lized' for 0-1 stops.",
+              "type": "array",
+              "items": {}
+            },
+            "stops_unit": {
+              "description": "Value coordinate system for custom stops: 'source' (default for agent/tool calls) or 'normalized' (0-1 UI color-ramp positions).",
+              "type": "string"
+            },
+            "min": {
+              "description": "Stretch minimum in source values.",
+              "type": "number"
+            },
+            "max": {
+              "description": "Stretch maximum in source values.",
+              "type": "number"
+            },
+            "reverse": {
+              "description": "Reverse the selected color ramp.",
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "get_raster_info": {
+      "type": "function",
+      "function": {
+        "name": "get_raster_info",
+        "description": "Inspect a raster layer already on the map, or inspect a raster file path with backend rasterio. Use this before choosing bands, color ramps, or stretch ranges.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Existing raster layer id on the map.",
+              "type": "string"
+            },
+            "path": {
+              "description": "Raster file path to inspect with backend rasterio.",
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "set_raster_style": {
+      "type": "function",
+      "function": {
+        "name": "set_raster_style",
+        "description": "Update a raster layer's color ramp / stretch / opacity. For frontend GeoTIFF layers this re-renders the raster in place. Supports named ramps or custom stops with per-stop opacity.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "layer_id": {
+              "description": "Raster layer id.",
+              "type": "string"
+            },
+            "ramp": {
+              "description": "Named ramp: viridis, magma, plasma, inferno, turbo, gray, terrain, spectral.",
+              "type": "string"
+            },
+            "stops": {
+              "description": "Custom stops. For agent calls, value is a source pixel value by default, e.g. values from b ... lized' for 0-1 stops.",
+              "type": "array",
+              "items": {}
+            },
+            "stops_unit": {
+              "description": "Value coordinate system for custom stops: 'source' (default for agent/tool calls) or 'normalized' (0-1 UI color-ramp positions).",
+              "type": "string"
+            },
+            "band": {
+              "description": "1-based band index.",
+              "type": "number"
+            },
+            "min": {
+              "description": "Stretch minimum in source values.",
+              "type": "number"
+            },
+            "max": {
+              "description": "Stretch maximum in source values.",
+              "type": "number"
+            },
+            "opacity": {
+              "description": "Overall opacity 0-1.",
+              "type": "number"
+            },
+            "reverse": {
+              "description": "Reverse color ramp.",
+              "type": "boolean"
+            },
+            "mode": {
+              "description": "auto, singleband, or rgb.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "layer_id"
+          ]
+        }
+      }
+    },
+    "edit_file": {
+      "type": "function",
+      "function": {
+        "name": "edit_file",
+        "description": "Edit a file by replacing old_string with new_string, or apply several independent edits to the same file in one atomic call with edits=[...]. Read the file with read_file first; edits are rejected if the file changed after that read. Exact matching is ... o changes are written. Use write_file for new files; edit_file for modifying existing ones.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "description": "Absolute path to the file to edit.",
+              "type": "string"
+            },
+            "old_string": {
+              "description": "Single-edit mode: exact text to replace (copy from read_file output). Omit when using edits.",
+              "type": "string"
+            },
+            "new_string": {
+              "description": "Single-edit mode: replacement text. Omit when using edits.",
+              "type": "string"
+            },
+            "replace_all": {
+              "description": "Single-edit default, or default for items in edits without replace_all (default false).",
+              "type": "boolean"
+            },
+            "edits": {
+              "description": "Batch mode: array of {old_string, new_string, replace_all?}. Applies sequentially and atomically to one file.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "old_string": {
+                    "type": "string"
+                  },
+                  "new_string": {
+                    "type": "string"
+                  },
+                  "replace_all": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "old_string",
+                  "new_string"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "file_path",
+            "replace_all"
+          ]
+        }
+      }
+    },
+    "create_directory": {
+      "type": "function",
+      "function": {
+        "name": "create_directory",
+        "description": "Create a directory (and any missing parent directories). Equivalent to 'mkdir -p'.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Absolute path of the directory to create.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    },
+    "delete_file": {
+      "type": "function",
+      "function": {
+        "name": "delete_file",
+        "description": "Delete a file or directory. Use with caution — this cannot be undone.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Absolute path of the file or directory to delete.",
+              "type": "string"
+            },
+            "recursive": {
+              "description": "If True and path is a directory, delete recursively. Default False.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "recursive"
+          ]
+        }
+      }
+    },
+    "move_file": {
+      "type": "function",
+      "function": {
+        "name": "move_file",
+        "description": "Move or rename a file or directory. Creates parent directories of the destination if needed.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "src": {
+              "description": "Absolute path of the source file or directory.",
+              "type": "string"
+            },
+            "dst": {
+              "description": "Absolute path of the destination.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "src",
+            "dst"
+          ]
+        }
+      }
+    },
+    "copy_file": {
+      "type": "function",
+      "function": {
+        "name": "copy_file",
+        "description": "Copy a file or directory. Creates parent directories of the destination if needed.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "src": {
+              "description": "Absolute path of the source file or directory.",
+              "type": "string"
+            },
+            "dst": {
+              "description": "Absolute path of the destination.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "src",
+            "dst"
+          ]
+        }
+      }
+    },
+    "file_exists": {
+      "type": "function",
+      "function": {
+        "name": "file_exists",
+        "description": "Check if a file or directory exists and return its metadata.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Absolute path to check.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    },
+    "list_directory": {
+      "type": "function",
+      "function": {
+        "name": "list_directory",
+        "description": "List files and subdirectories in a directory. Returns names, types, and sizes.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Absolute path of the directory to list.",
+              "type": "string"
+            },
+            "pattern": {
+              "description": "Optional glob pattern to filter (e.g. '*.geojson'). Default: list all.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "pattern"
+          ]
+        }
+      }
+    },
+    "glob": {
+      "type": "function",
+      "function": {
+        "name": "glob",
+        "description": "Find files by glob pattern (e.g. '**/*.py', 'src/**/*.ts'). Uses ripgrep if available (much faster), otherwise falls back to pure Python. Results sorted by modification time (newest first).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "description": "The glob pattern to match files against.",
+              "type": "string"
+            },
+            "path": {
+              "description": "Directory to search in (default current dir).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pattern",
+            "path"
+          ]
+        }
+      }
+    },
+    "grep": {
+      "type": "function",
+      "function": {
+        "name": "grep",
+        "description": "Search file contents using a regex pattern. Uses ripgrep if available (much faster), otherwise falls back to pure Python. Results are sorted by file modification time (newest first).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "description": "The regex pattern to search for.",
+              "type": "string"
+            },
+            "path": {
+              "description": "Directory to search in (default current dir).",
+              "type": "string"
+            },
+            "include": {
+              "description": "File pattern to include (e.g. '*.py', '*.{ts,tsx}').",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pattern",
+            "path",
+            "include"
+          ]
+        }
+      }
+    },
+    "inspect_dataset": {
+      "type": "function",
+      "function": {
+        "name": "inspect_dataset",
+        "description": "Inspect a local geospatial dataset (SHP/GPKG/GeoJSON/CSV/GeoTIFF) or a map layer before analysis: kind, CRS/unit, bbox, count, geometry validity, field types/null rates and a bounded sample preview. Use this first to answer 'can I buffer this by 500m? ... t to inspect it. Default mode is a bounded sample; full scans must be requested explicitly.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "description": "File path (relative to workspace) or 'layer:<layer_id>' or 'artifact:<artifactId>'. Exactly one source is required.",
+              "type": "string"
+            },
+            "path": {
+              "description": "Explicit file path alias for source.",
+              "type": "string"
+            },
+            "layer_id": {
+              "description": "In-memory map layer id (sampled via authorized map RPC).",
+              "type": "string"
+            },
+            "artifact_id": {
+              "description": "Artifact id from the workspace artifact index.",
+              "type": "string"
+            },
+            "layer": {
+              "description": "Layer name for multi-layer datasets (GPKG); required when ambiguous.",
+              "type": "string"
+            },
+            "mode": {
+              "description": "metadata = structure only; sample = bounded sample (default); full = bounded block scan.",
+              "type": "string",
+              "enum": [
+                "metadata",
+                "sample",
+                "full"
+              ]
+            },
+            "sample_size": {
+              "description": "Sample size, 1..10000. Default 1000.",
+              "type": "number"
+            },
+            "fields": {
+              "description": "Optional field whitelist. Default: schema only, no raw rows.",
+              "type": "array",
+              "items": {}
+            },
+            "include_preview": {
+              "description": "Include up to 3 raw sample rows (only for whitelisted fields).",
+              "type": "boolean"
+            },
+            "seed": {
+              "description": "Sampling seed recorded in the result.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "list_operations": {
+      "type": "function",
+      "function": {
+        "name": "list_operations",
+        "description": "List reusable Operations from the current workspace and OpenGIS built-ins. Use this before writing complex GIS/modeling code when an existing operation may solve the task.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "Optional text filter over id/name/description/status.",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Maximum operations to return. Default 50.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "get_operation": {
+      "type": "function",
+      "function": {
+        "name": "get_operation",
+        "description": "Read an operation contract, README, and optionally its main.py code.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "description": "Operation id from list_operations.",
+              "type": "string"
+            },
+            "include_code": {
+              "description": "Whether to include main.py content.",
+              "type": "boolean"
+            },
+            "max_code_chars": {
+              "description": "Maximum code chars when include_code=true.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "operation_id"
+          ]
+        }
+      }
+    },
+    "copy_operation_to_workspace": {
+      "type": "function",
+      "function": {
+        "name": "copy_operation_to_workspace",
+        "description": "Copy a built-in read-only Operation into the current workspace as an editable draft. Use this when a built-in operation fails and the user asks to repair or customize the operation; after copying, use edit_operation on the workspace copy instead of writing one-off scripts.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "description": "Operation id to copy.",
+              "type": "string"
+            },
+            "overwrite": {
+              "description": "Overwrite an existing workspace copy.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "operation_id"
+          ]
+        }
+      }
+    },
+    "validate_operation": {
+      "type": "function",
+      "function": {
+        "name": "validate_operation",
+        "description": "Validate an Operation's contract before running it. Checks standard --input/--output protocol, input_schema required keys, code-level params[...] usage, and supplied params. Use this after get_operation or before rerunning a failed operation.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "description": "Operation id.",
+              "type": "string"
+            },
+            "params": {
+              "description": "Optional run params to validate against the operation contract.",
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "operation_id"
+          ]
+        }
+      }
+    },
+    "run_operation": {
+      "type": "function",
+      "function": {
+        "name": "run_operation",
+        "description": "Run a reusable operation using its standard JSON protocol: python main.py --input <input.json> --output <output.json>. The operation receives {workspace, operation_id, params}.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "description": "Operation id.",
+              "type": "string"
+            },
+            "params": {
+              "description": "JSON object matching operation.input_schema.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "timeout_seconds": {
+              "description": "Execution timeout. Default 600.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "operation_id",
+            "params"
+          ]
+        }
+      }
+    },
+    "create_operation": {
+      "type": "function",
+      "function": {
+        "name": "create_operation",
+        "description": "Create a new draft reusable operation from code that already follows the standard --input/--output JSON protocol. Use this to persist a complex capability for future reuse.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "description": "Stable id, e.g. gnnwr_regression.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Human-readable operation name.",
+              "type": "string"
+            },
+            "description": {
+              "description": "What this operation does and when to use it.",
+              "type": "string"
+            },
+            "code": {
+              "description": "main.py source code implementing the standard protocol.",
+              "type": "string"
+            },
+            "input_schema": {
+              "description": "JSON object describing required params.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "output_schema": {
+              "description": "JSON object describing output contract.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "dependencies": {
+              "description": "Python package dependencies.",
+              "type": "array",
+              "items": {}
+            },
+            "overwrite": {
+              "description": "Overwrite an existing operation draft.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "operation_id",
+            "name",
+            "code"
+          ]
+        }
+      }
+    },
+    "edit_operation": {
+      "type": "function",
+      "function": {
+        "name": "edit_operation",
+        "description": "Modify an existing reusable Operation after inspection or a failed run. Use this to fix main.py, schemas, dependencies, README, or metadata instead of abandoning the operation and writing one-off code. Built-in operations are read-only; create a workspace copy before editing them.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "description": "Existing operation id.",
+              "type": "string"
+            },
+            "code": {
+              "description": "Replacement main.py source code. Must implement the --input/--output JSON protocol.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Updated human-readable name.",
+              "type": "string"
+            },
+            "description": {
+              "description": "Updated operation description.",
+              "type": "string"
+            },
+            "input_schema": {
+              "description": "Updated input contract.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "output_schema": {
+              "description": "Updated output contract.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "dependencies": {
+              "description": "Updated Python package dependencies.",
+              "type": "array",
+              "items": {}
+            },
+            "readme": {
+              "description": "Updated README.md content.",
+              "type": "string"
+            },
+            "status": {
+              "description": "Updated status, usually draft after edits or validated after a successful run.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation_id"
+          ]
+        }
+      }
+    },
+    "promote_script_to_operation": {
+      "type": "function",
+      "function": {
+        "name": "promote_script_to_operation",
+        "description": "Package a persisted workspace Python script as a draft reusable Operation. The promoted main.py should be reviewed and adapted to the standard --input/--output protocol before stable reuse.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "script_path": {
+              "description": "Workspace-relative or absolute .py script path.",
+              "type": "string"
+            },
+            "operation_id": {
+              "description": "Stable operation id. Defaults to script stem.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Human-readable operation name.",
+              "type": "string"
+            },
+            "description": {
+              "description": "Operation description.",
+              "type": "string"
+            },
+            "input_schema": {
+              "description": "Input contract.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "output_schema": {
+              "description": "Output contract.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "dependencies": {
+              "description": "Python package dependencies.",
+              "type": "array",
+              "items": {}
+            },
+            "run_id": {
+              "description": "Source agent run id.",
+              "type": "string"
+            },
+            "overwrite": {
+              "description": "Overwrite existing operation.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "script_path"
+          ]
+        }
+      }
+    },
+    "osm_call": {
+      "type": "function",
+      "function": {
+        "name": "osm_call",
+        "description": "Download OpenStreetMap data via Overpass API. Pass the command name and JSON params. Available commands: overpass_query: Run a raw Overpass QL query and return GeoJSON. Params: query (Overpass QL, e.g. 'node[\"amenity\"=\"cafe\"](39.9,116.3,40.0,116.5);') ... text), limit (max results, default 5), timeout (seconds, default 45), retries (default 2).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "description": "Command name: 'overpass_query', 'download_bbox', 'download_features', 'search'",
+              "type": "string"
+            },
+            "params": {
+              "description": "JSON string of command parameters",
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ]
+        }
+      }
+    },
+    "read_file": {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Read the contents of a file. Supports line-level pagination via offset/limit. Automatically detects binary files. If given a directory path, lists its contents (up to 100 entries). Prefer reading larger files in chunks rather than all at once.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "description": "Absolute path to the file to read.",
+              "type": "string"
+            },
+            "offset": {
+              "description": "1-indexed line number to start from (default 1).",
+              "type": "number"
+            },
+            "limit": {
+              "description": "Maximum number of lines to read (default 2000).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "file_path",
+            "offset",
+            "limit"
+          ]
+        }
+      }
+    },
+    "list_scripts": {
+      "type": "function",
+      "function": {
+        "name": "list_scripts",
+        "description": "List persisted agent Python scripts under the workspace script/ directory. Use this before writing new code when a task may reuse or patch prior code.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "Optional fuzzy text filter over name/path/description.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Optional filter: error, ok.",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Maximum scripts to return. Default 20.",
+              "type": "number"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    "read_script": {
+      "type": "function",
+      "function": {
+        "name": "read_script",
+        "description": "Read a persisted agent script by path/id and mark it as read for safe edit_file patching. Use before editing a reusable script.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "script_path": {
+              "description": "Script path or id from list_scripts.",
+              "type": "string"
+            },
+            "max_chars": {
+              "description": "Maximum content characters. Default 20000.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "script_path"
+          ]
+        }
+      }
+    },
+    "update_user_instructions": {
+      "type": "function",
+      "function": {
+        "name": "update_user_instructions",
+        "description": "Append a learned user preference to the global user instructions. Use this when you notice a recurring pattern in the user's requests (e.g. preferred coordinate system, language, libraries, visualization style). Each entry should be ONE concise senten ... pecific context — only for preferences that should persist across ALL future conversations.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "entry": {
+              "description": "The preference to append (one sentence, e.g. 'User prefers CGCS2000 (EPSG:4490) as default CRS').",
+              "type": "string"
+            }
+          },
+          "required": [
+            "entry"
+          ]
+        }
+      }
+    },
+    "webfetch": {
+      "type": "function",
+      "function": {
+        "name": "webfetch",
+        "description": "Fetch an HTTP/HTTPS URL and return text, markdown, or HTML. Use this for a specific URL. Use websearch when you need to discover pages. Large or non-text responses are rejected. Default format is markdown.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "description": "HTTP or HTTPS URL to fetch.",
+              "type": "string"
+            },
+            "format": {
+              "description": "Return format. Default markdown.",
+              "type": "string",
+              "enum": [
+                "markdown",
+                "text",
+                "html"
+              ]
+            },
+            "timeout": {
+              "description": "Timeout in seconds, default 30, max 120.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "url"
+          ]
+        }
+      }
+    },
+    "websearch": {
+      "type": "function",
+      "function": {
+        "name": "websearch",
+        "description": "Search the web for current information beyond model knowledge. Returns result titles, URLs, snippets, and a markdown summary. Use webfetch on a selected URL when detailed page content is needed.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "Search query.",
+              "type": "string"
+            },
+            "num_results": {
+              "description": "Number of results, default 8, max 20.",
+              "type": "number"
+            },
+            "timeout": {
+              "description": "Timeout in seconds, default 25, max 60.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      }
+    },
+    "write_file": {
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "description": "Write content to a file. Existing files must be read with read_file first unless overwrite=true is explicitly used. Creates parent directories if needed. Preserves BOM of existing files. Runs formatter (black/ruff/prettier) if available and returns syntax diagnostics. Prefer this for creating new files; use edit_file for modifying existing ones.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "description": "Absolute path to the file to write.",
+              "type": "string"
+            },
+            "content": {
+              "description": "The full content to write to the file.",
+              "type": "string"
+            },
+            "overwrite": {
+              "description": "Explicitly allow overwriting an existing file without prior read_file. Default false.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "file_path",
+            "content"
+          ]
+        }
+      }
+    }
+  },
+  "consolidated": {
+    "inspect_layer": {
+      "list": {
+        "canonical": "list_layers",
+        "allowed": [],
+        "required": []
+      },
+      "get": {
+        "canonical": "get_layer",
+        "allowed": [
+          "layer_id"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    "map_view": {
+      "get_state": {
+        "canonical": "get_map_state",
+        "allowed": [],
+        "required": []
+      },
+      "fly_to": {
+        "canonical": "fly_to",
+        "allowed": [
+          "bbox",
+          "bearing",
+          "duration",
+          "lat",
+          "lng",
+          "pitch",
+          "zoom"
+        ],
+        "required": []
+      },
+      "zoom_to_layer": {
+        "canonical": "zoom_to_layer",
+        "allowed": [
+          "duration",
+          "layer_id",
+          "padding"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    "style_layer": {
+      "update": {
+        "canonical": "update_layer_style",
+        "allowed": [
+          "border_color",
+          "border_opacity",
+          "border_width",
+          "color",
+          "fill_color",
+          "fill_opacity",
+          "layer_id",
+          "line_color",
+          "line_dasharray",
+          "line_opacity",
+          "line_width",
+          "opacity",
+          "point_color",
+          "point_opacity",
+          "point_size",
+          "visible"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      },
+      "label": {
+        "canonical": "set_layer_label",
+        "allowed": [
+          "color",
+          "field",
+          "font_size",
+          "halo_color",
+          "halo_width",
+          "layer_id",
+          "visible"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      },
+      "filter": {
+        "canonical": "set_layer_filter",
+        "allowed": [
+          "attribute_filter",
+          "layer_id"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    "render_thematic": {
+      "aggregate": {
+        "canonical": "set_point_aggregation",
+        "allowed": [
+          "aggregation_mode",
+          "color_range",
+          "elevation_scale",
+          "field",
+          "layer_id",
+          "radius_px",
+          "size_m",
+          "statistic"
+        ],
+        "required": [
+          "aggregation_mode",
+          "layer_id"
+        ]
+      },
+      "scatter": {
+        "canonical": "set_scatter_style",
+        "allowed": [
+          "color",
+          "layer_id",
+          "radius_px"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      },
+      "restore": {
+        "canonical": "restore_thematic_style",
+        "allowed": [
+          "layer_id"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      },
+      "categorized": {
+        "canonical": "set_categorized_style",
+        "allowed": [
+          "categories",
+          "colors",
+          "field",
+          "layer_id",
+          "max_categories",
+          "other_color"
+        ],
+        "required": [
+          "field",
+          "layer_id"
+        ]
+      },
+      "graduated": {
+        "canonical": "set_graduated_style",
+        "allowed": [
+          "breaks",
+          "classes",
+          "field",
+          "layer_id",
+          "method",
+          "palette"
+        ],
+        "required": [
+          "field",
+          "layer_id"
+        ]
+      }
+    },
+    "raster": {
+      "add": {
+        "canonical": "add_raster",
+        "allowed": [
+          "band",
+          "file_path",
+          "max",
+          "min",
+          "name",
+          "opacity",
+          "path",
+          "ramp",
+          "raster_path",
+          "render_mode",
+          "reverse",
+          "stops",
+          "stops_unit"
+        ],
+        "required": []
+      },
+      "info": {
+        "canonical": "get_raster_info",
+        "allowed": [
+          "layer_id",
+          "path"
+        ],
+        "required": []
+      },
+      "style": {
+        "canonical": "set_raster_style",
+        "allowed": [
+          "band",
+          "layer_id",
+          "max",
+          "min",
+          "mode",
+          "opacity",
+          "ramp",
+          "reverse",
+          "stops",
+          "stops_unit"
+        ],
+        "required": [
+          "layer_id"
+        ]
+      }
+    },
+    "search_files": {
+      "glob": {
+        "canonical": "glob",
+        "allowed": [
+          "path",
+          "pattern"
+        ],
+        "required": [
+          "path",
+          "pattern"
+        ]
+      },
+      "grep": {
+        "canonical": "grep",
+        "allowed": [
+          "include",
+          "path",
+          "pattern"
+        ],
+        "required": [
+          "include",
+          "path",
+          "pattern"
+        ]
+      }
+    },
+    "operation": {
+      "list": {
+        "canonical": "list_operations",
+        "allowed": [
+          "limit",
+          "query"
+        ],
+        "required": []
+      },
+      "get": {
+        "canonical": "get_operation",
+        "allowed": [
+          "include_code",
+          "max_code_chars",
+          "operation_id"
+        ],
+        "required": [
+          "operation_id"
+        ]
+      },
+      "validate": {
+        "canonical": "validate_operation",
+        "allowed": [
+          "operation_id",
+          "params"
+        ],
+        "required": [
+          "operation_id"
+        ]
+      },
+      "run": {
+        "canonical": "run_operation",
+        "allowed": [
+          "operation_id",
+          "params",
+          "timeout_seconds"
+        ],
+        "required": [
+          "operation_id",
+          "params"
+        ]
+      }
+    }
+  },
+  "nativeTools": [
+    "add_layer",
+    "copy_file",
+    "create_directory",
+    "delete_file",
+    "edit_file",
+    "enter_3d_view",
+    "exit_3d_view",
+    "file_exists",
+    "fly_to",
+    "get_layer",
+    "get_map_state",
+    "glob",
+    "grep",
+    "highlight_features",
+    "list_directory",
+    "list_layers",
+    "list_scripts",
+    "move_file",
+    "query_features",
+    "read_file",
+    "read_script",
+    "remove_layer",
+    "restore_thematic_style",
+    "set_basemap_visibility",
+    "set_categorized_style",
+    "set_graduated_style",
+    "set_layer_filter",
+    "set_layer_label",
+    "set_layer_order",
+    "set_layer_visual_variables",
+    "set_map_camera",
+    "set_point_aggregation",
+    "set_scatter_style",
+    "update_layer_style",
+    "update_legend_spec",
+    "update_user_instructions",
+    "write_file",
+    "zoom_to_layer"
+  ]
+}

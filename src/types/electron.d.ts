@@ -29,13 +29,34 @@ declare module '@tmcw/togeojson' {
 // Electron API bridge — must match electron/preload.ts exactly
 interface Window {
   electronAPI?: {
+    openMapChannel: (dispatch: (method: string, params: unknown) => Promise<unknown>) =>
+      Promise<{ path: string; token: string }>
     // File system
     openFileDialog: (filters?: any[]) => Promise<string[] | null>
     saveFileDialog: (defaultPath?: string) => Promise<string | null>
     readFile: (path: string) => Promise<{ success: boolean; content?: string; error?: string }>
     readFileAsBuffer: (path: string) => Promise<{ success: boolean; buffer?: ArrayBuffer; error?: string }>
-    writeFile: (path: string, content: string) => Promise<{ success: boolean; error?: string }>
+    registerRaster: (path: string, style: import('@/services/geo/types').RasterStyleSettings) => Promise<{
+      raster_id: string
+      tileUrl: string
+      style: import('@/services/geo/types').RasterStyleSettings
+      info: {
+        bbox: [number, number, number, number]
+        width: number
+        height: number
+        band_count: number
+        crs: string
+        nodata: number | null
+        band_stats: import('@/services/geo/types').ParsedRasterData['bandStats']
+      }
+    }>
+    readFileChunk: (path: string, offset: number, version?: string) => Promise<
+      | { success: true; buffer: ArrayBuffer; size: number; version: string }
+      | { success: false; error: string }
+    >
+    writeFile: (path: string, content: string, atomic?: boolean) => Promise<{ success: boolean; error?: string }>
     writeFileBinary: (path: string, buffer: ArrayBuffer) => Promise<{ success: boolean; error?: string }>
+    writeMapCapture: (workspace: string, id: string, buffer: ArrayBuffer) => Promise<{ success: boolean; error?: string }>
     getFileInfo: (path: string) => Promise<{ success: boolean; info?: any; error?: string }>
     readDirectory: (path: string) => Promise<{ success: boolean; entries?: any[]; error?: string }>
     getPathForFile: (file: File) => string
@@ -81,6 +102,7 @@ interface Window {
     deleteProject: (id: string) => Promise<{ success: boolean }>
     browseProjectFolder: () => Promise<{ canceled?: boolean; path?: string }>
     switchProject: () => Promise<{ success: boolean }>
+    onSaveMapState: (callback: () => Promise<void>) => () => void
     onProjectSelected: (callback: (project: any) => void) => () => void
     // App info
     getAppVersion: () => Promise<string>
@@ -93,5 +115,15 @@ interface Window {
     openLogDir: () => void
     // Lifecycle
     signalRendererReady: () => void
+    // TS agent host / persistent Pi runtime (Main-owned)
+    piStartRun: (request: any) => Promise<{ accepted: boolean; runId?: string; error?: string }>
+    piCancel: (conversationId?: string, runId?: string) => Promise<{ cancelled: boolean }>
+    piSteer: (inputId: string, text: string, conversationId?: string, runId?: string) => Promise<any>
+    piFollowUp: (inputId: string, text: string, conversationId?: string, runId?: string) => Promise<any>
+    piWithdraw: (inputId: string, conversationId?: string, runId?: string) => Promise<any>
+    piStatus: () => Promise<{ state: string; pid: number | null; generation: number; active_run_id: string | null }>
+    piTestConnection: (config: { protocol: string; model: string; base_url: string; api_key: string }) => Promise<{ ok: boolean; error?: string }>
+    onPiNotification: (callback: (method: string, params: any) => void) => () => void
+    onPiRequest: (handler: (method: string, params: any) => Promise<any>) => () => void
   }
 }

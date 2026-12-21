@@ -195,16 +195,10 @@ export class BoxSelectController {
 
   private queryFeaturesInBox(bbox: [maplibregl.PointLike, maplibregl.PointLike]): void {
     const layers = this.getQueryableLayerIds()
-    if (layers.length === 0) return
-
-    let features: maplibregl.MapGeoJSONFeature[] = []
-    try {
-      features = this.map.queryRenderedFeatures(bbox, { layers }) as any
-    } catch {
-      features = []
-    }
+    const features = mapEngine.queryMapHits(bbox, layers)
 
     if (features.length === 0) {
+      this.clearAllHighlights()
       useMapStore.getState().clearBoxSelectedFeatures()
       return
     }

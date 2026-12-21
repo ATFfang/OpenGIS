@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opengis.local/bench/agent/case.v1.schema.json",
+  "title": "OpenGIS agent benchmark case (schema v1)",
+  "description": "One deterministic benchmark case. IDs are stable and must never be reused for a different intent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "group",
+    "title",
+    "turns",
+    "script",
+    "expect",
+    "forbid",
+    "timeoutMs",
+    "cleanup"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z]+-[0-9]{2}$"
+    },
+    "group": {
+      "enum": [
+        "map",
+        "thematic",
+        "spatial",
+        "conversion",
+        "raster",
+        "multistep",
+        "recovery",
+        "multi-turn",
+        "long-context"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "fixture": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "initial": {
+      "type": "object",
+      "description": "Initial map/session state. layers are expanded by the runner into real rpc.ui.map calls.",
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "fixture"
+            ],
+            "properties": {
+              "fixture": {
+                "type": "string"
+              },
+              "layer_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "appearance": {
+                "type": "object"
+              },
+              "opacity": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "mapCalls": {
+          "type": "array"
+        },
+        "viewState": {
+          "type": "object"
+        },
+        "basemapId": {
+          "type": "string"
+        },
+        "basemapVisible": {
+          "type": "boolean"
+        },
+        "labelsVisible": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "turns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "script": {
+      "type": "array",
+      "description": "Scripted local provider actions, consumed in order. kind=summary is only valid for compaction (tools-less) requests.",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "business",
+              "summary"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "usage": {
+            "type": "object"
+          },
+          "hold": {
+            "type": "boolean"
+          },
+          "delayMs": {
+            "type": "number"
+          },
+          "httpError": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "checkpoints": {
+      "type": "object",
+      "description": "Optional mid-run cancellation/approval hooks used by recovery and multi-turn cases.",
+      "properties": {
+        "cancelAfterMs": {
+          "type": "number"
+        },
+        "releaseAfterMs": {
+          "type": "number"
+        },
+        "approval": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "permissionToolOverrides": {
+          "type": "object"
+        },
+        "profile": {
+          "enum": [
+            "gis-build",
+            "gis-plan",
+            "gis-explore"
+          ]
+        },
+        "cancelTurn": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "initialContext": {
+      "type": "object",
+      "description": "Seed a long conversation before the first turn if present.",
+      "properties": {
+        "turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "userText": {
+          "type": "string"
+        },
+        "assistantText": {
+          "type": "string"
+        },
+        "fixtureText": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "restartAfterTurn": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "0-based turn indexes after which a fresh OpenGISAgent reloads context from disk."
+    },
+    "faults": {
+      "type": "object",
+      "properties": {
+        "dropReceiptFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "delayMs": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "agentOptions": {
+      "type": "object"
+    },
+    "expect": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "forbid": {
+      "type": "array",
+      "description": "Tool names that must never be called. Prefix map: to forbid a map RPC method.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "cleanup": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "keyPath": {
+      "type": "boolean"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stubs": {
+      "type": "object",
+      "description": "Deterministic local stand-ins for renderer-side aux services (e.g. raster style endpoint)."
+    },
+    "aux": {
+      "type": "object",
+      "description": "Deterministic local stand-ins for recorded external responses (e.g. overpassRecorded path)."
+    }
+  }
+}

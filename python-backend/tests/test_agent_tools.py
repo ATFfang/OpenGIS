@@ -48,21 +48,17 @@ from opengis_backend.tools.builtin.web_tools import webfetch as webfetch_tool
 from opengis_backend.tools.builtin.write_file_tool import write_file as write_file_tool
 from opengis_backend.tools.builtin.script_tools import list_scripts as list_scripts_tool
 from opengis_backend.tools.builtin.script_tools import read_script as read_script_tool
-from opengis_backend.tools.builtin.worker_tools import start_dynamic_map_worker as start_dynamic_map_worker_tool
 from opengis_backend.agent.factory_common import compose_system_prompt
-from opengis_backend.agent.open_gis_agent import _ensure_required_tool_groups
 from opengis_backend.agent.tools import filter_agent_tools
 from opengis_backend.agent.governance.profile import AgentProfile
 from opengis_backend.agent.execution.tool_runtime import ToolRuntime, build_tool_schemas, validate_execute_code_payload
 from opengis_backend.agent.execution.tool_packs import infer_tool_packs_for_text
 from opengis_backend.agent.context.context_manager import ContextManager
 from opengis_backend.agent.context.context_persistence import save_context
-from opengis_backend.agent.session.session import SessionStore
 from opengis_backend.integrations.osm.overpass import _normalize_overpass_query
 from opengis_backend.integrations.osm.tools import osm_call as osm_call_tool
 from opengis_backend.integrations.datasource.tools import datasource_call as datasource_call_tool
 from opengis_backend.runs.archive import RunArchive
-from opengis_backend.worker.manager import ResidentWorkerManager, get_worker_manager
 
 read_file = read_file_tool.__wrapped__
 edit_file = edit_file_tool.__wrapped__
@@ -70,7 +66,6 @@ write_file = write_file_tool.__wrapped__
 webfetch = webfetch_tool.__wrapped__
 list_scripts = list_scripts_tool.__wrapped__
 read_script = read_script_tool.__wrapped__
-start_dynamic_map_worker = start_dynamic_map_worker_tool.__wrapped__
 set_basemap = set_basemap_tool.__wrapped__
 get_map_state = get_map_state_tool.__wrapped__
 get_raster_info = get_raster_info_tool.__wrapped__
@@ -302,7 +297,7 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
     def test_system_prompt_renders_literal_edit_file_batch_example(self) -> None:
         with TemporaryDirectory() as tmp:
             ctx = ToolContext(meta={"workspace_path": tmp})
-            prompt = compose_system_prompt([], ctx, include_workspace_write_note=True)
+            prompt = compose_system_prompt(ctx)
 
             self.assertIn('{"old_string": "...", "new_string": "..."}', prompt)
             self.assertIn("## Executable Tools", prompt)
@@ -363,7 +358,7 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
         self.assertNotIn("map_3d", infer_tool_packs_for_text("切换到三维视角"))
         self.assertIn("map_3d", infer_tool_packs_for_text("切换到三维视角", allow_3d=True))
 
-    def test_default_build_profile_includes_worker_but_excludes_orchestration_tool_groups(self) -> None:
+    def test_default_build_profile_excludes_orchestration_tool_groups(self) -> None:
         profile = AgentProfile.gis_build(max_steps=4)
         records = [
             SimpleNamespace(schema=SimpleNamespace(name="execute_code", group="core")),
@@ -381,13 +376,8 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
 
         self.assertEqual(
             [item.schema.name for item in selected],
-            ["execute_code", "osm_call", "start_worker"],
+            ["execute_code", "osm_call"],
         )
-
-    def test_worker_mode_forces_worker_group_when_groups_are_explicit(self) -> None:
-        groups = _ensure_required_tool_groups("用 worker 实时刷新 OpenSky 航班轨迹", ["core", "datasource"])
-
-        self.assertEqual(groups, ["core", "datasource", "worker"])
 
     def test_set_basemap_tool_rejects_agent_initiated_switches(self) -> None:
         ctx = ToolContext(meta={})
@@ -476,38 +466,19 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
         self.assertEqual(result["raster_style"]["stops"][0]["opacity"], 0.2)
         self.assertEqual(requests[0][0], "rpc.ui.map.set_raster_style")
 
-    def test_update_layer_style_uses_layer_geometry_for_point_paint(self) -> None:
-        requests: list[tuple[str, dict]] = []
+    def test_update_layer_style_commits_color_and_visibility_in_one_request(self) -> None:
+        requests = []
 
-        async def request(method: str, params: dict):
+        async def request(method, params):
             requests.append((method, params))
-            if method == "rpc.ui.map.get_layer":
-                return {"geometry_type": "Point"}
-            if method == "rpc.ui.map.set_layer_style":
-                return {"layer_id": "poi", "applied": True}
-            raise AssertionError(f"Unexpected request: {method}")
+            return {"layer_id": "poi", "success": True, "visible": False}
 
-        ctx = ToolContext(request_fn=request)
-
-        result = update_layer_style(
-            ctx,
-            "poi",
-            color="#ff0000",
-            opacity=0.4,
-            point_size=7,
-        )
-
-        self.assertTrue(result["success"], result)
-        self.assertEqual(requests[1][0], "rpc.ui.map.set_layer_style")
-        self.assertEqual(
-            requests[1][1]["style"]["paint"],
-            {
-                "circle-color": "#ff0000",
-                "circle-radius": 7.0,
-                "circle-opacity": 0.4,
-            },
-        )
-        self.assertEqual(result["style"], {"layer_id": "poi", "applied": True})
+        result = update_layer_style(ToolContext(request_fn=request), "poi",
+                                    color="#ff0000", opacity=0.4, point_size=7, visible=False)
+        self.assertTrue(result["success"])
+        self.assertEqual(requests, [("rpc.ui.map.update_layer_style", {
+            "layer_id": "poi", "color": "#ff0000", "opacity": 0.4, "point_size": 7, "visible": False,
+        })])
 
     def test_set_categorized_style_sends_explicit_categories_and_colors(self) -> None:
         requests_seen: list[tuple[str, dict]] = []
@@ -700,23 +671,24 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
             visible=True,
         )
 
-        self.assertEqual(notifications[0][0], "rpc.ui.map.set_layer_filter")
+        self.assertFalse(notifications)
+        self.assertEqual(requests_seen[0][0], "rpc.ui.map.set_layer_filter")
         self.assertEqual(
-            notifications[0][1],
+            requests_seen[0][1],
             {
                 "layer_id": "poi",
                 "filter": {"attribute": [{"field": "rating", "op": ">=", "value": 4.5}]},
             },
         )
-        self.assertEqual(notifications[1][0], "rpc.ui.map.set_layer_label")
-        self.assertEqual(notifications[1][1]["field"], "name")
-        self.assertEqual(requests_seen[0], ("rpc.ui.map.set_layer_order", {
+        self.assertEqual(requests_seen[1][0], "rpc.ui.map.set_layer_label")
+        self.assertEqual(requests_seen[1][1]["field"], "name")
+        self.assertEqual(requests_seen[2], ("rpc.ui.map.set_layer_order", {
             "layer_id": "poi",
             "position": "above",
             "target_layer_id": "roads",
         }))
-        self.assertEqual(requests_seen[1][0], "rpc.ui.map.update_legend_spec")
-        self.assertEqual(requests_seen[1][1]["legend"]["labels"], {"cafe": "咖啡"})
+        self.assertEqual(requests_seen[3][0], "rpc.ui.map.update_legend_spec")
+        self.assertEqual(requests_seen[3][1]["legend"]["labels"], {"cafe": "咖啡"})
         self.assertEqual(order["position"], "above")
         self.assertEqual(legend["legend"]["title"], "POI 类型")
 
@@ -840,7 +812,7 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
         message = validate_execute_code_payload(code)
 
         self.assertIsNotNone(message)
-        self.assertIn("wait_worker_update", message or "")
+        self.assertIn("long sleep", message or "")
 
     def test_execute_code_allows_short_factual_comments(self) -> None:
         calls: list[str] = []
@@ -1388,386 +1360,6 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
             self.assertEqual(Path(grepped["search_path"]).resolve(), (workspace / "src").resolve())
             self.assertIn("needle", grepped["output"])
 
-    def test_worker_start_reports_fast_failure(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            result = manager.start_worker(
-                workspace_path=tmp,
-                name="bad worker",
-                code="raise RuntimeError('boom')\n",
-                initial_health_timeout=0.6,
-            )
-
-            self.assertEqual(result["status"], "failed", json.dumps(result, ensure_ascii=False))
-            self.assertEqual(result["health"]["state"], "failed")
-            self.assertIn("process exited", result["last_error"])
-
-    def test_worker_start_marks_silent_process_uncertain(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            result = manager.start_worker(
-                workspace_path=tmp,
-                name="silent worker",
-                code="import time\ntime.sleep(10)\n",
-                initial_health_timeout=0.25,
-            )
-            try:
-                self.assertEqual(result["status"], "running", json.dumps(result, ensure_ascii=False))
-                self.assertEqual(result["health"]["state"], "uncertain")
-                self.assertEqual(result["startup_check"]["state"], "uncertain")
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_wait_update_observes_new_output(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="waitable worker",
-                code=(
-                    "import time\n"
-                    "print('ready', flush=True)\n"
-                    "time.sleep(0.25)\n"
-                    "print('tick', flush=True)\n"
-                    "time.sleep(1)\n"
-                ),
-                initial_health_timeout=0.15,
-            )
-            try:
-                waited = manager.wait_worker_update(
-                    started["id"],
-                    workspace_path=tmp,
-                    timeout=2.0,
-                    include_logs=True,
-                )
-                self.assertFalse(waited["wait"]["timed_out"], json.dumps(waited, ensure_ascii=False))
-                self.assertTrue(waited["wait"]["changed"], json.dumps(waited, ensure_ascii=False))
-                self.assertIn("tick", "\n".join(item["text"] for item in waited["logs"]))
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_restart_reuses_folder_and_reports_health(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            failed = manager.start_worker(
-                workspace_path=tmp,
-                name="restartable worker",
-                code="raise RuntimeError('first version fails')\n",
-                initial_health_timeout=0.5,
-            )
-            restarted = manager.restart_worker(
-                failed["id"],
-                code="import time\nprint('ready', flush=True)\ntime.sleep(10)\n",
-                reason="test_restart",
-                initial_health_timeout=0.35,
-            )
-            try:
-                self.assertEqual(restarted["id"], failed["id"])
-                self.assertEqual(restarted["folder"], failed["folder"])
-                self.assertEqual(restarted["status"], "running", json.dumps(restarted, ensure_ascii=False))
-                self.assertEqual(restarted["health"]["state"], "ok")
-                self.assertIn("ready", "\n".join(item["text"] for item in restarted["logs"]))
-                self.assertIn("ready", Path(restarted["script_path"]).read_text(encoding="utf-8"))
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_entrypoint_is_main_py(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="entrypoint worker",
-                code="import time\nprint('ready', flush=True)\ntime.sleep(10)\n",
-                initial_health_timeout=0.35,
-            )
-            try:
-                self.assertEqual(Path(started["script_path"]).name, "main.py")
-                self.assertTrue((Path(started["folder"]) / "main.py").exists())
-                self.assertFalse((Path(started["folder"]) / "worker.py").exists())
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_start_creates_service_package(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="service worker",
-                description="structured worker",
-                code="import time\nprint('ready', flush=True)\ntime.sleep(10)\n",
-                initial_health_timeout=0.35,
-            )
-            try:
-                folder = Path(started["folder"])
-                self.assertTrue((folder / "manifest.json").exists())
-                self.assertTrue((folder / "README.md").exists())
-                self.assertTrue((folder / "config.json").exists())
-                self.assertTrue((folder / "src" / "datasource.py").exists())
-                self.assertTrue((folder / "src" / "service.py").exists())
-                self.assertTrue((folder / "src" / "publisher.py").exists())
-                self.assertEqual(started["manifest"]["entrypoint"], "main.py")
-                self.assertEqual(started["package"]["entrypoint"], "main.py")
-                self.assertIn("src/service.py", started["package"]["src_files"])
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_start_accepts_structured_package_files(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="structured worker",
-                code=(
-                    "import time\n"
-                    "from src.service import message\n"
-                    "print(message(), flush=True)\n"
-                    "time.sleep(10)\n"
-                ),
-                files={
-                    "src/service.py": "def message():\n    return 'structured-ready'\n",
-                    "tests/test_service.py": "from src.service import message\n\ndef test_message():\n    assert message()\n",
-                },
-                manifest={"kind": "dynamic-map-worker", "layers": [{"id": "live_points", "type": "point"}]},
-                initial_health_timeout=0.35,
-            )
-            try:
-                folder = Path(started["folder"])
-                self.assertIn("structured-ready", "\n".join(item["text"] for item in started["logs"]))
-                self.assertEqual(started["manifest"]["kind"], "dynamic-map-worker")
-                self.assertEqual(started["manifest"]["layers"][0]["id"], "live_points")
-                self.assertTrue((folder / "tests" / "test_service.py").exists())
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_package_files_cannot_override_platform_files(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            with self.assertRaises(ValueError):
-                manager.start_worker(
-                    workspace_path=tmp,
-                    name="bad package",
-                    code="print('ready')\n",
-                    files={"opengis_worker.py": "# nope\n"},
-                    initial_health_timeout=0.1,
-                )
-
-    def test_worker_restart_can_update_package_module(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="module worker",
-                code=(
-                    "import time\n"
-                    "from src.service import message\n"
-                    "print(message(), flush=True)\n"
-                    "time.sleep(10)\n"
-                ),
-                files={"src/service.py": "def message():\n    return 'v1'\n"},
-                initial_health_timeout=0.35,
-            )
-            restarted = manager.restart_worker(
-                started["id"],
-                files={"src/service.py": "def message():\n    return 'v2'\n"},
-                reason="test_module_update",
-                initial_health_timeout=0.35,
-            )
-            try:
-                self.assertEqual(restarted["folder"], started["folder"])
-                self.assertIn("v2", "\n".join(item["text"] for item in restarted["logs"]))
-                self.assertIn("return 'v2'", (Path(restarted["folder"]) / "src" / "service.py").read_text(encoding="utf-8"))
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
-    def test_running_worker_is_removed_when_folder_disappears(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="externally deleted worker",
-                code="import time\nprint('ready', flush=True)\ntime.sleep(10)\n",
-                initial_health_timeout=0.35,
-            )
-            shutil.rmtree(started["folder"])
-            listed = manager.list_workers(workspace_path=tmp, include_logs=False)
-            self.assertEqual(listed, [])
-
-    def test_delete_worker_removes_on_disk_folder(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="deletable worker",
-                code="import time\nprint('ready', flush=True)\ntime.sleep(10)\n",
-                initial_health_timeout=0.35,
-            )
-            folder = Path(started["folder"])
-            deleted = manager.delete_worker(started["id"], workspace_path=tmp)
-            self.assertEqual(deleted["status"], "deleted")
-            self.assertTrue(deleted["folder_deleted"], json.dumps(deleted, ensure_ascii=False))
-            self.assertFalse(folder.exists())
-            self.assertEqual(manager.list_workers(workspace_path=tmp, include_logs=False), [])
-
-    def test_deleted_worker_folder_residue_is_cleaned_on_delete(self) -> None:
-        with TemporaryDirectory() as tmp:
-            workspace = Path(tmp)
-            folder = workspace / "worker" / "residue-worker_123"
-            folder.mkdir(parents=True)
-            (folder / "main.py").write_text("print('stale')\n", encoding="utf-8")
-            (folder / "metadata.json").write_text(
-                json.dumps({
-                    "id": "worker_123",
-                    "name": "residue",
-                    "workspace_path": str(workspace),
-                    "folder": str(folder),
-                    "script_path": str(folder / "main.py"),
-                    "status": "deleted",
-                }),
-                encoding="utf-8",
-            )
-            manager = ResidentWorkerManager()
-            deleted = manager.delete_worker("worker_123", workspace_path=tmp)
-            self.assertEqual(deleted["status"], "deleted")
-            self.assertTrue(deleted["folder_deleted"], json.dumps(deleted, ensure_ascii=False))
-            self.assertFalse(folder.exists())
-
-    def test_worker_metadata_restores_after_manager_restart(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            started = manager.start_worker(
-                workspace_path=tmp,
-                name="persistent worker",
-                code="import time\nprint('ready', flush=True)\ntime.sleep(10)\n",
-                initial_health_timeout=0.35,
-            )
-            manager.pause_all(reason="test_shutdown")
-
-            restored_manager = ResidentWorkerManager()
-            listed = restored_manager.list_workers(workspace_path=tmp, include_logs=True)
-            self.assertEqual(len(listed), 1, json.dumps(listed, ensure_ascii=False))
-            self.assertEqual(listed[0]["id"], started["id"])
-            self.assertEqual(listed[0]["status"], "paused")
-            self.assertEqual(listed[0]["folder"], started["folder"])
-
-            restarted = restored_manager.restart_worker(
-                started["id"],
-                workspace_path=tmp,
-                reason="test_restore_restart",
-                initial_health_timeout=0.35,
-            )
-            try:
-                self.assertEqual(restarted["id"], started["id"])
-                self.assertEqual(restarted["folder"], started["folder"])
-                self.assertEqual(restarted["status"], "running", json.dumps(restarted, ensure_ascii=False))
-                self.assertEqual(restarted["health"]["state"], "ok")
-            finally:
-                restored_manager.pause_all(reason="test_cleanup")
-
-    def test_worker_helper_emits_moving_objects_points_and_tracks(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            events: list[tuple[str, dict]] = []
-            unsubscribe = manager.subscribe_events(lambda method, params: events.append((method, params)))
-            try:
-                result = manager.start_worker(
-                    workspace_path=tmp,
-                    name="moving objects",
-                    code=(
-                        "from opengis_worker import emit_moving_objects\n"
-                        "import time\n"
-                        "emit_moving_objects(\n"
-                        "    point_layer_id='live_points',\n"
-                        "    track_layer_id='live_tracks',\n"
-                        "    points=[{'id': 'v1', 'lon': 121.5, 'lat': 31.2, 'properties': {'speed': 12}}],\n"
-                        "    tracks={'v1': [[121.49, 31.19], [121.5, 31.2]]},\n"
-                        "    sequence=1,\n"
-                        "    full=True,\n"
-                        ")\n"
-                        "time.sleep(1)\n"
-                    ),
-                    initial_health_timeout=0.6,
-                )
-                self.assertIn(result["status"], {"running", "stopped"}, json.dumps(result, ensure_ascii=False))
-                layer_ids = [params.get("layer_id") for method, params in events if method == "rpc.ui.map.dynamic_layer_update"]
-                self.assertIn("live_points", layer_ids)
-                self.assertIn("live_tracks", layer_ids)
-            finally:
-                unsubscribe()
-                manager.pause_all(reason="test_cleanup")
-
-    def test_worker_helper_auto_full_then_diff_for_dynamic_points(self) -> None:
-        with TemporaryDirectory() as tmp:
-            manager = ResidentWorkerManager()
-            events: list[tuple[str, dict]] = []
-            unsubscribe = manager.subscribe_events(lambda method, params: events.append((method, params)))
-            try:
-                result = manager.start_worker(
-                    workspace_path=tmp,
-                    name="auto full points",
-                    code=(
-                        "from opengis_worker import emit_dynamic_points\n"
-                        "import time\n"
-                        "emit_dynamic_points(\n"
-                        "    layer_id='live_points',\n"
-                        "    name='Live Points',\n"
-                        "    points=[{'id': 'v1', 'lon': 121.5, 'lat': 31.2}],\n"
-                        "    sequence=1,\n"
-                        ")\n"
-                        "emit_dynamic_points(\n"
-                        "    layer_id='live_points',\n"
-                        "    name='Live Points',\n"
-                        "    points=[{'id': 'v1', 'lon': 121.51, 'lat': 31.21}],\n"
-                        "    sequence=2,\n"
-                        ")\n"
-                        "time.sleep(1)\n"
-                    ),
-                    initial_health_timeout=0.6,
-                )
-                self.assertIn(result["status"], {"running", "stopped"}, json.dumps(result, ensure_ascii=False))
-                updates = [
-                    params
-                    for method, params in events
-                    if method == "rpc.ui.map.dynamic_layer_update" and params.get("layer_id") == "live_points"
-                ]
-                self.assertGreaterEqual(len(updates), 2, json.dumps(updates, ensure_ascii=False))
-                self.assertEqual(updates[0]["mode"], "full")
-                self.assertEqual(updates[1]["mode"], "diff")
-                self.assertIn("geojson", updates[0])
-                self.assertIn("diff", updates[1])
-                self.assertEqual(updates[1]["diff"]["update"][0]["type"], "Feature")
-            finally:
-                unsubscribe()
-                manager.pause_all(reason="test_cleanup")
-
-    def test_start_dynamic_map_worker_writes_layer_ids_to_config_and_manifest(self) -> None:
-        with TemporaryDirectory() as tmp:
-            ctx = ToolContext(meta={"workspace_path": tmp})
-            manager = get_worker_manager()
-            try:
-                result = start_dynamic_map_worker(
-                    ctx,
-                    name="dynamic config",
-                    code="import time\ntime.sleep(0.5)\n",
-                    point_layer_id="custom_points",
-                    track_layer_id="custom_tracks",
-                    initial_health_timeout=0.1,
-                )
-                folder = Path(result["folder"])
-                config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
-                manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(config["layers"]["points"], "custom_points")
-                self.assertEqual(config["layers"]["tracks"], "custom_tracks")
-                self.assertIn(
-                    {"id": "custom_points", "role": "points", "geometry": "Point", "dynamic": True},
-                    manifest["layers"],
-                )
-                self.assertIn(
-                    {"id": "custom_tracks", "role": "tracks", "geometry": "LineString", "dynamic": True},
-                    manifest["layers"],
-                )
-            finally:
-                manager.pause_all(reason="test_cleanup")
-
     def test_execute_code_blocks_resident_dynamic_map_loop(self) -> None:
         with TemporaryDirectory() as tmp:
             called = {"executor": False}
@@ -1801,8 +1393,8 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
             )
 
             self.assertFalse(called["executor"])
-            self.assertIn("resident_worker_required", result.content)
-            self.assertIn("start_dynamic_map_worker", result.content)
+            self.assertIn("resident_loop_unsupported", result.content)
+            self.assertIn("finite computation", result.content)
 
     def test_script_tools_list_read_and_mark_for_edit(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -1862,62 +1454,6 @@ Path(args.output).write_text(json.dumps({"success": True, "input_path": input_pa
             self.assertEqual(result.metadata["script_path"], "script/demo.py")
             self.assertTrue(result.metadata["rerun_script"])
 
-    def test_session_store_recovers_stale_running_sessions(self) -> None:
-        with TemporaryDirectory() as tmp:
-            workspace = Path(tmp)
-            sessions_path = workspace / ".opengis" / "sessions.json"
-            sessions_path.parent.mkdir(parents=True)
-            stale_ts = time.time() - 2 * 24 * 60 * 60
-            sessions_path.write_text(
-                json.dumps(
-                    {
-                        "sessions": {
-                            "parent": {
-                                "id": "parent",
-                                "kind": "chat",
-                                "profile_name": "gis-build",
-                                "status": "error",
-                                "created_at": stale_ts,
-                                "updated_at": stale_ts,
-                                "children": ["child"],
-                                "metadata": {},
-                            },
-                            "child": {
-                                "id": "child",
-                                "kind": "subagent",
-                                "profile_name": "gis-subagent",
-                                "parent_id": "parent",
-                                "status": "running",
-                                "created_at": stale_ts,
-                                "updated_at": stale_ts,
-                                "children": [],
-                                "metadata": {},
-                            },
-                        },
-                        "inbox": {
-                            "inbox1": {
-                                "id": "inbox1",
-                                "prompt": "old",
-                                "status": "running",
-                                "created_at": stale_ts,
-                                "updated_at": stale_ts,
-                                "metadata": {},
-                            }
-                        },
-                    },
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
-
-            store = SessionStore(tmp)
-            sessions = {item["id"]: item for item in store.list_recent(limit=10)}
-            inbox = {item["id"]: item for item in store.list_inbox(limit=10)}
-
-            self.assertEqual(sessions["child"]["status"], "error")
-            self.assertTrue(sessions["child"]["metadata"]["recovered_from_running"])
-            self.assertEqual(inbox["inbox1"]["status"], "error")
-            self.assertTrue(inbox["inbox1"]["metadata"]["recovered_from_running"])
 
     def test_run_archive_list_recovers_stale_running_meta(self) -> None:
         with TemporaryDirectory() as tmp:

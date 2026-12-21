@@ -1,18 +1,8 @@
-"""
-Display tools — wrap MapEngine operations as Python tools.
-
-These tools do NOT compute anything. They emit JSON-RPC notifications
-that the frontend's v3.0 ``rpc.ui.map.*`` handlers translate into
-MapEngine / mapStore calls.
-
-This is the bridge that lets the LLM "render to the map" by writing
-ordinary Python code, with no awareness of TS/Electron.
-"""
+"""GIS tool schemas and renderer requests for the OpenGIS map."""
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any, Optional, Union
 from uuid import uuid4
@@ -201,7 +191,7 @@ def _load_geojson_from_path(geojson_path: str) -> tuple[dict, str]:
     Load a GeoJSON dict from a file path.
     Supports:
       - .geojson / .json  → read as GeoJSON directly
-      - .shp            → use geopandas to read and convert to GeoJSON
+      - .shp / .gpkg    → use geopandas to read and convert to GeoJSON
     Returns (geojson_dict, display_name_stem).
     """
     p = Path(geojson_path)
@@ -210,15 +200,17 @@ def _load_geojson_from_path(geojson_path: str) -> tuple[dict, str]:
 
     stem = p.stem
 
-    if p.suffix.lower() == ".shp":
+    if p.suffix.lower() in {".shp", ".gpkg"}:
         try:
             import geopandas as gpd  # type: ignore[import-untyped]
         except ImportError as e:
             raise ImportError(
-                "geopandas is required to read SHP files. "
+                "geopandas is required to read Shapefile and GeoPackage files. "
                 "Install it with: pip install geopandas"
             ) from e
         gdf = gpd.read_file(geojson_path)
+        if p.suffix.lower() == ".gpkg" and gdf.crs is None:
+            raise ValueError("Define the GeoPackage layer CRS before displaying it")
         # Handle different CRS — warn but don't fail
         if gdf.crs is not None and gdf.crs.to_epsg() != 4326:
             gdf = gdf.to_crs(epsg=4326)
@@ -230,94 +222,9 @@ def _load_geojson_from_path(geojson_path: str) -> tuple[dict, str]:
     geojson_obj = json.loads(p.read_text(encoding="utf-8"))
     return geojson_obj, stem
 
-def _notify_map(ctx: ToolContext, canonical: str, payload: dict) -> None:
-    """
-    Emit a canonical v3.0 map command notification.
-
-    ``map.*`` is fire-and-forget — the LLM does not await a response.
-    The map command channel is ``rpc.ui.map.*``.
-    """
-    run_async_from_sync(ctx.notify(canonical, payload))
-
-
-def _compute_geojson_bbox(geojson: dict) -> tuple[Optional[list[float]], int, Optional[str]]:
-    """
-    Walk a GeoJSON FeatureCollection / Feature / Geometry and return
-    (bbox [minx, miny, maxx, maxy], feature_count, geometry_type).
-
-    Returns (None, 0, None) when no coordinates are present. Ignores Z/M
-    dimensions (only x, y are inspected). Gracefully handles malformed
-    entries by skipping them rather than raising.
-    """
-    min_x = min_y = float("inf")
-    max_x = max_y = float("-inf")
-    feature_count = 0
-    geom_types: dict[str, int] = {}
-
-    def visit_coords(coords: Any) -> None:
-        nonlocal min_x, min_y, max_x, max_y
-        if not coords:
-            return
-        # Point: [x, y, ...]
-        if isinstance(coords[0], (int, float)):
-            x, y = float(coords[0]), float(coords[1])
-            if x < min_x:
-                min_x = x
-            if y < min_y:
-                min_y = y
-            if x > max_x:
-                max_x = x
-            if y > max_y:
-                max_y = y
-            return
-        # Nested array (LineString / Polygon / Multi*)
-        for c in coords:
-            visit_coords(c)
-
-    def visit_geometry(geom: Optional[dict]) -> None:
-        if not isinstance(geom, dict):
-            return
-        gtype = geom.get("type")
-        if gtype:
-            geom_types[gtype] = geom_types.get(gtype, 0) + 1
-        if gtype == "GeometryCollection":
-            for sub in geom.get("geometries", []) or []:
-                visit_geometry(sub)
-            return
-        visit_coords(geom.get("coordinates"))
-
-    gtype = geojson.get("type") if isinstance(geojson, dict) else None
-    if gtype == "FeatureCollection":
-        for feat in geojson.get("features", []) or []:
-            feature_count += 1
-            visit_geometry(feat.get("geometry"))
-    elif gtype == "Feature":
-        feature_count = 1
-        visit_geometry(geojson.get("geometry"))
-    elif gtype:  # bare geometry
-        feature_count = 1
-        visit_geometry(geojson)
-
-    if min_x == float("inf"):
-        return None, feature_count, _dominant_geometry_type(geom_types)
-    bbox = [min_x, min_y, max_x, max_y]
-    gt = _dominant_geometry_type(geom_types)
-    return bbox, feature_count, gt
-
-
-def _dominant_geometry_type(counts: dict[str, int]) -> Optional[str]:
-    if not counts:
-        return None
-    priority = {
-        "MultiPolygon": 60,
-        "Polygon": 55,
-        "MultiLineString": 50,
-        "LineString": 45,
-        "MultiPoint": 40,
-        "Point": 35,
-        "GeometryCollection": 10,
-    }
-    return max(counts, key=lambda key: (counts[key], priority.get(key, 0)))
+def _map_command(ctx: ToolContext, method: str, payload: dict) -> Any:
+    """Wait for renderer validation before the next tool observes the map."""
+    return run_async_from_sync(ctx.request(method, payload))
 
 
 def _resolve_workspace_path(ctx: ToolContext, raw_path: str) -> str:
@@ -355,15 +262,19 @@ def _resolve_workspace_path(ctx: ToolContext, raw_path: str) -> str:
     name="add_layer",
     display_name="Add Map Layer",
     description=(
-        "Add a vector layer (GeoJSON) to the map. Provide either a file path "
+        "Add a vector layer (GeoJSON, Shapefile or GeoPackage) to the map. Provide either a file path "
         "OR an inline GeoJSON dict. Returns a dict with layer_id, bbox, "
         "feature_count, and geometry_type. Pass the returned bbox to fly_to, "
-        "or — simpler — use zoom_to_layer(layer_id) to fit the camera."
+        "or — simpler — use zoom_to_layer(layer_id) to fit the camera. "
+        "Choose point_renderer from task needs. Use auto when point count is unknown, "
+        "maplibre for labels, clustering, or standard map styling, and deck-scatter for "
+        "dense individual points. Categorized and graduated styles can be applied to either. "
+        "Use the returned renderer and renderer_reason when reporting which mode was selected."
     ),
     category="visualization",
     params=[
         {"name": "geojson_path", "type": "string", "required": False,
-         "description": "Path to a GeoJSON file on disk."},
+         "description": "Path to a GeoJSON, Shapefile or GeoPackage file on disk."},
         {"name": "geojson", "type": "string", "required": False,
          "description": "Inline GeoJSON content as a JSON-encoded string. Used if geojson_path is not provided."},
         {"name": "layer_id", "type": "string", "required": False,
@@ -392,6 +303,9 @@ def _resolve_workspace_path(ctx: ToolContext, raw_path: str) -> str:
          "description": "Polygon/point border width in pixels."},
         {"name": "border_opacity", "type": "number", "required": False,
          "description": "Polygon/point border opacity 0.0-1.0."},
+        {"name": "point_renderer", "type": "enum", "required": False,
+         "options": ["auto", "maplibre", "deck-scatter"],
+         "description": "Point renderer preference. Auto selects after reading actual feature count; defaults to auto in the desktop Agent."},
         {"name": "point_color", "type": "string", "required": False,
          "description": "Point fill color."},
         {"name": "point_size", "type": "number", "required": False,
@@ -430,68 +344,36 @@ def add_layer(
     point_color: Optional[str] = None,
     point_size: Optional[float] = None,
     point_opacity: Optional[float] = None,
+    point_renderer: Optional[str] = None,
 ) -> dict:
     if not geojson_path and not geojson:
         raise ValueError("add_layer requires either geojson_path or geojson")
 
-    payload: dict = {}
-    geojson_obj: dict
-    if geojson_path:
-        # Relative paths are resolved against the workspace, mirroring
-        # the subprocess sandbox's cwd. Without this, the LLM has to
-        # guess that display tools can't see its own cwd.
-        geojson_path = _resolve_workspace_path(ctx, geojson_path)
-        geojson_obj, stem = _load_geojson_from_path(geojson_path)
-        if not name:
-            name = stem
-    else:
-        try:
-            geojson_obj = json.loads(geojson) if isinstance(geojson, str) else geojson
-        except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid inline GeoJSON: {e}") from e
-    payload["geojson"] = geojson_obj
-
-    if not layer_id:
-        # 内容无关的唯一 id：同名图层多轮生成不互相覆盖，并行 subagent
-        # 同时造层也不会因 hash 碰撞而丢失。
-        layer_id = f"layer_{uuid4().hex}"
-
-    payload["layer_id"] = layer_id
-    payload["name"] = name or layer_id
-    # Compute bbox locally so we can return it synchronously to the
-    # agent's python sandbox — the frontend doesn't need to round-trip.
-    bbox, feature_count, geometry_type = _compute_geojson_bbox(geojson_obj)
-    if bbox is not None:
-        payload["bbox"] = bbox
-    style = _style_payload(
-        geometry_type=geometry_type,
-        color=color,
-        opacity=opacity,
-        fill_color=fill_color,
-        fill_opacity=fill_opacity,
-        line_color=line_color,
-        line_width=line_width,
-        line_opacity=line_opacity,
-        line_dasharray=line_dasharray,
-        border_color=border_color,
-        border_width=border_width,
-        border_opacity=border_opacity,
-        point_color=point_color,
-        point_size=point_size,
-        point_opacity=point_opacity,
-    )
-    if style:
-        payload["style"] = style
-
-    _notify_map(ctx, "rpc.ui.map.add_layer_from_geojson", payload)
-
-    return {
-        "layer_id": layer_id,
-        "bbox": bbox,
-        "feature_count": feature_count,
-        "geometry_type": geometry_type,
-        "name": payload["name"],
+    appearance = {
+        key: value for key, value in locals().items()
+        if key not in {"ctx", "geojson", "geojson_path", "name", "layer_id", "point_renderer"} and value is not None
     }
+    if line_dasharray is not None:
+        appearance["line_dasharray"] = _coerce_number_list(line_dasharray)
+    layer_id = layer_id or f"layer_{uuid4().hex}"
+    payload: dict[str, Any] = {"layer_id": layer_id, "appearance": appearance}
+    if point_renderer is not None:
+        payload["point_renderer"] = point_renderer
+    method = "rpc.ui.map.add_layer_from_geojson"
+    if geojson_path:
+        path = Path(_resolve_workspace_path(ctx, geojson_path))
+        name = name or path.stem
+        if path.suffix.lower() in {".geojson", ".json"}:
+            # Renderer reads the file once and returns the metadata it actually rendered.
+            method = "rpc.ui.map.add_layer"
+            payload["path"] = str(path.resolve())
+        else:
+            payload["geojson"], _ = _load_geojson_from_path(str(path))
+    else:
+        payload["geojson"] = json.loads(geojson) if isinstance(geojson, str) else geojson
+    payload["name"] = name or layer_id
+    result = _map_command(ctx, method, payload)
+    return {"name": payload["name"], **result}
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -512,8 +394,8 @@ def add_layer(
     needs_context=True,
 )
 def remove_layer(ctx: ToolContext, layer_id: str) -> bool:
-    _notify_map(ctx, "rpc.ui.map.remove_layer", {"layer_id": layer_id})
-    return True
+    result = _map_command(ctx, "rpc.ui.map.remove_layer", {"layer_id": layer_id})
+    return bool(result.get("removed"))
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -674,7 +556,7 @@ def fly_to(
 
     # Route to the right canonical method based on payload shape.
     if "bbox" in payload:
-        _notify_map(ctx, "rpc.ui.map.zoom_to_bbox", payload)
+        _map_command(ctx, "rpc.ui.map.zoom_to_bbox", payload)
         if pitch is not None or bearing is not None:
             camera_payload: dict = {}
             if pitch is not None:
@@ -686,7 +568,7 @@ def fly_to(
             run_async_from_sync(ctx.request("rpc.ui.map.set_camera", camera_payload))
         return {"success": True, "target": f"bbox={payload['bbox']}"}
     else:
-        _notify_map(ctx, "rpc.ui.map.fly_to", payload)
+        _map_command(ctx, "rpc.ui.map.fly_to", payload)
         return {"success": True, "target": f"center=[{lng}, {lat}]"}
 
 
@@ -869,7 +751,7 @@ def zoom_to_layer(
         payload["duration"] = float(duration)
     if padding is not None:
         payload["padding"] = float(padding)
-    _notify_map(ctx, "rpc.ui.map.zoom_to_layer", payload)
+    _map_command(ctx, "rpc.ui.map.zoom_to_layer", payload)
     return {"success": True, "layer_id": layer_id}
 
 
@@ -924,7 +806,7 @@ def set_basemap(ctx: ToolContext, basemap_id: str) -> dict:
 )
 def set_basemap_visibility(ctx: ToolContext, visible: bool) -> dict:
     run_async_from_sync(
-        ctx.notify("rpc.ui.map.set_basemap_visibility", {"visible": bool(visible)})
+        ctx.request("rpc.ui.map.set_basemap_visibility", {"visible": bool(visible)})
     )
     return {"success": True, "visible": bool(visible)}
 
@@ -1023,65 +905,10 @@ def update_layer_style(
     point_opacity: Optional[float] = None,
     visible: Optional[bool] = None,
 ) -> dict:
-    payload: dict = {"layer_id": layer_id}
-    if color is not None:
-        payload["color"] = color
-    if opacity is not None:
-        payload["opacity"] = float(opacity)
-    if visible is not None:
-        payload["visible"] = bool(visible)
-    geometry_type: Optional[str] = None
-    try:
-        layer_info = run_async_from_sync(ctx.request("rpc.ui.map.get_layer", {"layer_id": layer_id}))
-        if isinstance(layer_info, dict):
-            raw_geometry = layer_info.get("geometry_type")
-            if isinstance(raw_geometry, str):
-                geometry_type = raw_geometry
-    except Exception:
-        # Styling can still be attempted without layer metadata. The frontend
-        # will reject unknown layer ids; this fallback only preserves old
-        # fire-and-forget behavior if the read channel is temporarily absent.
-        geometry_type = None
-    style = _style_payload(
-        geometry_type=geometry_type,
-        color=color,
-        opacity=opacity,
-        fill_color=fill_color,
-        fill_opacity=fill_opacity,
-        line_color=line_color,
-        line_width=line_width,
-        line_opacity=line_opacity,
-        line_dasharray=line_dasharray,
-        border_color=border_color,
-        border_width=border_width,
-        border_opacity=border_opacity,
-        point_color=point_color,
-        point_size=point_size,
-        point_opacity=point_opacity,
-    )
-
-    # Canonical v3.0: style and visibility go through different handlers.
-    # Only send the canonical messages that have meaningful payload.
-    style_result: Any = None
-    visibility_result: Any = None
-    if style is not None:
-        style_payload: dict = {"layer_id": layer_id, "style": style}
-        style_result = run_async_from_sync(
-            ctx.request("rpc.ui.map.set_layer_style", style_payload)
-        )
-    if visible is not None:
-        visibility_result = run_async_from_sync(
-            ctx.request(
-                "rpc.ui.map.set_layer_visibility",
-                {"layer_id": layer_id, "visible": bool(visible)},
-            )
-        )
-    return {
-        "success": True,
-        "layer_id": layer_id,
-        "style": style_result,
-        "visibility": visibility_result,
-    }
+    changes = {key: value for key, value in locals().items() if key != "ctx" and value is not None}
+    if line_dasharray is not None:
+        changes["line_dasharray"] = _coerce_number_list(line_dasharray)
+    return run_async_from_sync(ctx.request("rpc.ui.map.update_layer_style", changes))
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -1163,6 +990,84 @@ def _resolve_color_ramp(value: Any, classes: int) -> list[str]:
         ):
             return _resize_color_ramp(_COLOR_RAMPS["viridis"], classes)
     return colors
+
+
+@tool(
+    name="set_point_aggregation",
+    display_name="Render Point Aggregation",
+    description=(
+        "Render a Point layer as a smooth density heatmap, extruded 3D heatmap, "
+        "hexagonal aggregation, or square-grid aggregation."
+    ),
+    category="visualization",
+    params=[
+        {"name": "layer_id", "type": "string", "required": True, "description": "Point layer ID."},
+        {"name": "aggregation_mode", "type": "enum", "required": True,
+         "options": ["heatmap", "heatmap-3d", "hexagon", "grid"],
+         "description": "heatmap is smooth density; heatmap-3d uses extruded hexagons."},
+        {"name": "statistic", "type": "enum", "required": False,
+         "options": ["count", "sum", "mean"], "description": "Default count."},
+        {"name": "field", "type": "string", "required": False, "description": "Numeric field for sum or mean."},
+        {"name": "radius_px", "type": "number", "required": False, "description": "Smooth heatmap radius in pixels."},
+        {"name": "size_m", "type": "number", "required": False, "description": "Hexagon radius or grid cell side in meters."},
+        {"name": "elevation_scale", "type": "number", "required": False, "description": "3D height multiplier."},
+        {"name": "color_range", "type": "array", "required": False, "description": "Two to twelve colors, low to high."},
+    ],
+    returns="Layer ID, renderer and accepted aggregation configuration.",
+    needs_context=True,
+)
+def set_point_aggregation(
+    ctx: ToolContext, layer_id: str, aggregation_mode: str,
+    statistic: str = "count", field: str | None = None, radius_px: float | None = None,
+    size_m: float | None = None, elevation_scale: float | None = None,
+    color_range: list[str] | None = None,
+) -> dict:
+    aggregation = {
+        key: value for key, value in (
+            ("mode", aggregation_mode), ("operation", statistic), ("field", field),
+            ("radiusPx", radius_px), ("sizeM", size_m), ("elevationScale", elevation_scale),
+            ("palette", color_range),
+        ) if value is not None
+    }
+    return _map_command(ctx, "rpc.ui.map.set_layer_renderer", {
+        "layer_id": layer_id, "renderer": "deck-aggregation", "aggregation": aggregation,
+    })
+
+
+@tool(
+    name="set_scatter_style",
+    display_name="Set Scatter Style",
+    description="Render a point layer with deck.gl scatterplot styling.",
+    category="visualization",
+    params=[
+        {"name": "layer_id", "type": "string", "required": True, "description": "Point layer ID."},
+        {"name": "radius_px", "type": "number", "required": False, "description": "Point radius in CSS pixels."},
+        {"name": "color", "type": "string", "required": False, "description": "Point color."},
+    ],
+    returns="Layer id, renderer and acceptance status.",
+    needs_context=True,
+)
+def set_scatter_style(ctx: ToolContext, layer_id: str, radius_px: float | None = None,
+                      color: str | None = None) -> dict:
+    scatter = {key: value for key, value in (("radiusPx", radius_px), ("color", color)) if value is not None}
+    return run_async_from_sync(ctx.request("rpc.ui.map.set_layer_renderer", {
+        "layer_id": layer_id, "renderer": "deck-scatter", "scatter": scatter,
+    }))
+
+
+@tool(
+    name="restore_thematic_style",
+    display_name="Restore Previous Scatter Style",
+    description="Restore the style a point layer had before it entered a deck.gl visualization.",
+    category="visualization",
+    params=[{"name": "layer_id", "type": "string", "required": True, "description": "Point layer ID."}],
+    returns="Layer id and restored renderer.",
+    needs_context=True,
+)
+def restore_thematic_style(ctx: ToolContext, layer_id: str) -> dict:
+    return run_async_from_sync(ctx.request("rpc.ui.map.set_layer_renderer", {
+        "layer_id": layer_id, "renderer": "deck-restore",
+    }))
 
 
 @tool(
@@ -1531,7 +1436,7 @@ def set_layer_visual_variables(
 )
 def set_layer_filter(ctx: ToolContext, layer_id: str, attribute_filter: Any = None) -> dict:
     payload = {"layer_id": layer_id, "filter": _filter_payload(attribute_filter)}
-    run_async_from_sync(ctx.notify("rpc.ui.map.set_layer_filter", payload))
+    _map_command(ctx, "rpc.ui.map.set_layer_filter", payload)
     return {"success": True, **payload}
 
 
@@ -1574,7 +1479,7 @@ def set_layer_label(
         "halo_width": halo_width,
     }
     payload = {k: v for k, v in payload.items() if v is not None}
-    run_async_from_sync(ctx.notify("rpc.ui.map.set_layer_label", payload))
+    _map_command(ctx, "rpc.ui.map.set_layer_label", payload)
     return {"success": True, "layer_id": layer_id}
 
 
@@ -1766,27 +1671,7 @@ def add_raster(
     if mode not in {"auto", "frontend", "backend", "tiles"}:
         raise ValueError("add_raster render_mode must be one of: auto, frontend, backend, tiles")
 
-    ext = p.suffix.lower()
-    file_size = p.stat().st_size
-    use_tiles = mode == "tiles" or (mode == "auto" and (file_size > 40 * 1024 * 1024 or ext not in {".tif", ".tiff"}))
-    use_frontend = not use_tiles and (mode == "frontend" or (mode == "auto" and ext in {".tif", ".tiff"}))
-
-    if use_tiles:
-        return _add_raster_backend_tiles(
-            ctx,
-            path=str(p.resolve()),
-            name=name,
-            opacity=opacity,
-            ramp=ramp,
-            band=band,
-            stops=stops,
-            stops_unit=stops_unit,
-            min=min,
-            max=max,
-            reverse=reverse,
-        )
-
-    if not use_frontend:
+    if mode == "backend":
         return _add_raster_backend_preview(
             ctx,
             path=str(p.resolve()),
@@ -1808,6 +1693,7 @@ def add_raster(
         "path": str(p.resolve()),
         "name": name,
         "layer_id": layer_id,
+        "render_mode": mode,
     }
     if opacity is not None:
         payload["opacity"] = float(opacity)
@@ -1838,7 +1724,8 @@ def add_raster(
         "crs": result.get("crs"),
         "nodata": result.get("nodata"),
         "band_stats": result.get("band_stats"),
-        "render_mode": "frontend",
+        "render_mode": result.get("render_mode", "frontend"),
+        "raster_id": result.get("raster_id"),
         "raster_style": result.get("raster_style"),
         "rerenderable": result.get("rerenderable"),
     }
@@ -1850,11 +1737,6 @@ def _raster_cache_dir(ctx: ToolContext) -> str:
     out = base / ".opengis" / "raster-cache"
     out.mkdir(parents=True, exist_ok=True)
     return str(out)
-
-
-def _backend_http_base() -> str:
-    port = os.environ.get("OPENGIS_PORT") or "8765"
-    return f"http://127.0.0.1:{port}"
 
 
 def _normalize_raster_stops_unit(value: Optional[str]) -> str:
@@ -1896,60 +1778,6 @@ def _raster_style_payload(
     return payload
 
 
-def _add_raster_backend_tiles(
-    ctx: ToolContext,
-    *,
-    path: str,
-    name: str,
-    opacity: Optional[float] = None,
-    ramp: Optional[str] = None,
-    band: Optional[int] = None,
-    stops: Any = None,
-    stops_unit: Optional[str] = None,
-    min: Optional[float] = None,
-    max: Optional[float] = None,
-    reverse: Optional[bool] = None,
-) -> dict:
-    from opengis_backend.integrations.gis.raster_service import register_raster
-
-    style = _raster_style_payload(opacity=opacity, ramp=ramp, band=band, stops=stops, stops_unit=stops_unit, min=min, max=max, reverse=reverse)
-    registration = register_raster(path, style=style)
-    tile_url = (
-        f"{_backend_http_base()}/api/rasters/{registration.raster_id}"
-        f"/tiles/{{z}}/{{x}}/{{y}}.png?rev={registration.style_revision}"
-    )
-    result = run_async_from_sync(ctx.request("rpc.ui.map.add_raster_from_url", {
-        "url": tile_url,
-        "name": name,
-        "tile_type": "xyz",
-        "bounds": list(registration.info.bbox) if registration.info.bbox else None,
-        "raster_id": registration.raster_id,
-        "raster_source_path": path,
-        "raster_info": registration.info.to_dict(),
-        "raster_style": registration.style,
-    }))
-    if not isinstance(result, dict):
-        result = {}
-    return {
-        "layer_id": result.get("layer_id"),
-        "path": path,
-        "name": result.get("name", name),
-        "bbox": list(registration.info.bbox) if registration.info.bbox else None,
-        "width": registration.info.width,
-        "height": registration.info.height,
-        "band_count": registration.info.band_count,
-        "crs": registration.info.crs,
-        "nodata": registration.info.nodata,
-        "band_stats": registration.info.band_stats,
-        "driver": registration.info.driver,
-        "render_mode": "tiles",
-        "raster_id": registration.raster_id,
-        "tile_url": tile_url,
-        "raster_style": registration.style,
-        "rerenderable": True,
-    }
-
-
 def _add_raster_backend_preview(
     ctx: ToolContext,
     *,
@@ -1975,7 +1803,7 @@ def _add_raster_backend_preview(
         stops_unit=_normalize_raster_stops_unit(stops_unit) if stops is not None else None,
         min_value=min,
         max_value=max,
-        opacity=1.0 if opacity is None else float(opacity),
+        opacity=1.0,
         reverse=bool(reverse) if reverse is not None else False,
     )
     raster_style = _raster_style_payload(opacity=opacity, ramp=ramp, band=band, stops=stops, stops_unit=stops_unit, min=min, max=max, reverse=reverse)
@@ -2117,338 +1945,3 @@ def set_raster_style(
         "layer_id": layer_id,
         "raster": raster,
     }))
-
-
-# ──────────────────────────────────────────────────────────────────────
-# Layout composer tools
-# ──────────────────────────────────────────────────────────────────────
-
-@tool(
-    name="layout_get_state",
-    display_name="Layout: Get State",
-    description="Read the current print/layout composer state: page, elements, selected element, and map snapshot availability.",
-    category="visualization",
-    group="layout",
-    params=[],
-    returns="dict with page, elements, selected_element_id, map_scale_denominator, has_map_snapshot",
-    examples=["Inspect the current layout canvas"],
-    tags=["layout", "canvas", "print", "map"],
-    needs_context=True,
-)
-def layout_get_state(ctx: ToolContext) -> dict:
-    return run_async_from_sync(ctx.request("rpc.ui.layout.get_state", {}))
-
-
-@tool(
-    name="layout_set_page",
-    display_name="Layout: Set Page",
-    description="Set the layout page preset or custom dimensions. Presets include a4-landscape, a4-portrait, letter-landscape, screen-16-9, screen-4-3, square-1-1.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "preset", "type": "string", "required": False, "description": "Page preset id."},
-        {"name": "width_mm", "type": "number", "required": False, "description": "Custom page width in millimeters."},
-        {"name": "height_mm", "type": "number", "required": False, "description": "Custom page height in millimeters."},
-        {"name": "background", "type": "string", "required": False, "description": "Page background color, e.g. '#ffffff'."},
-    ],
-    returns="updated layout state",
-    examples=["Set the layout to 4:3 landscape"],
-    tags=["layout", "canvas", "page"],
-    needs_context=True,
-)
-def layout_set_page(
-    ctx: ToolContext,
-    preset: Optional[str] = None,
-    width_mm: Optional[float] = None,
-    height_mm: Optional[float] = None,
-    background: Optional[str] = None,
-) -> dict:
-    payload: dict[str, Any] = {}
-    if preset:
-        payload["preset"] = preset
-    if width_mm is not None:
-        payload["width_mm"] = float(width_mm)
-    if height_mm is not None:
-        payload["height_mm"] = float(height_mm)
-    if background:
-        payload["background"] = background
-    return run_async_from_sync(ctx.request("rpc.ui.layout.set_page", payload))
-
-
-@tool(
-    name="layout_add_element",
-    display_name="Layout: Add Element",
-    description="Add one layout element: map-frame, scale-bar, north-arrow, legend, or text. Coordinates are percentages of the page.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "element_type", "type": "string", "required": True, "description": "map-frame | scale-bar | north-arrow | legend | text"},
-        {"name": "element_id", "type": "string", "required": False, "description": "Optional stable element id."},
-        {"name": "label", "type": "string", "required": False, "description": "Display label."},
-        {"name": "x", "type": "number", "required": False, "description": "Left position, percent of page."},
-        {"name": "y", "type": "number", "required": False, "description": "Top position, percent of page."},
-        {"name": "width", "type": "number", "required": False, "description": "Width, percent of page."},
-        {"name": "height", "type": "number", "required": False, "description": "Height, percent of page."},
-    ],
-    returns="updated layout state",
-    examples=["Add a north arrow at top right", "Add a scale bar near the bottom"],
-    tags=["layout", "canvas", "element"],
-    needs_context=True,
-)
-def layout_add_element(
-    ctx: ToolContext,
-    element_type: str,
-    element_id: Optional[str] = None,
-    label: Optional[str] = None,
-    x: Optional[float] = None,
-    y: Optional[float] = None,
-    width: Optional[float] = None,
-    height: Optional[float] = None,
-) -> dict:
-    frame = {k: v for k, v in {"x": x, "y": y, "width": width, "height": height}.items() if v is not None}
-    payload: dict[str, Any] = {"type": element_type}
-    if element_id:
-        payload["id"] = element_id
-    if label:
-        payload["label"] = label
-    if frame:
-        payload["frame"] = frame
-    return run_async_from_sync(ctx.request("rpc.ui.layout.add_element", payload))
-
-
-@tool(
-    name="layout_update_frame",
-    display_name="Layout: Update Element Frame",
-    description="Move or resize one layout element. Values are percentages of the page and are clamped to stay inside the page.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "element_id", "type": "string", "required": True, "description": "Layout element id."},
-        {"name": "x", "type": "number", "required": False, "description": "Left position, percent."},
-        {"name": "y", "type": "number", "required": False, "description": "Top position, percent."},
-        {"name": "width", "type": "number", "required": False, "description": "Width, percent."},
-        {"name": "height", "type": "number", "required": False, "description": "Height, percent."},
-    ],
-    returns="updated layout state",
-    examples=["Move the legend to the right side", "Resize the map frame"],
-    tags=["layout", "canvas", "element", "position"],
-    needs_context=True,
-)
-def layout_update_frame(
-    ctx: ToolContext,
-    element_id: str,
-    x: Optional[float] = None,
-    y: Optional[float] = None,
-    width: Optional[float] = None,
-    height: Optional[float] = None,
-) -> dict:
-    frame = {k: v for k, v in {"x": x, "y": y, "width": width, "height": height}.items() if v is not None}
-    return run_async_from_sync(ctx.request("rpc.ui.layout.update_frame", {"element_id": element_id, "frame": frame}))
-
-
-@tool(
-    name="layout_update_style",
-    display_name="Layout: Update Element Style",
-    description="Update visual style for a layout element: variant, colors, opacity, border, font size, padding.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "element_id", "type": "string", "required": True, "description": "Layout element id."},
-        {"name": "variant", "type": "string", "required": False, "description": "Style variant, e.g. boxed, alternating, compass."},
-        {"name": "fill_color", "type": "string", "required": False, "description": "Fill color."},
-        {"name": "stroke_color", "type": "string", "required": False, "description": "Stroke/line color."},
-        {"name": "stroke_width", "type": "number", "required": False, "description": "Stroke width."},
-        {"name": "background_color", "type": "string", "required": False, "description": "Background color."},
-        {"name": "background_opacity", "type": "number", "required": False, "description": "Background opacity 0-1; separate from element opacity."},
-        {"name": "border_color", "type": "string", "required": False, "description": "Border color."},
-        {"name": "border_width", "type": "number", "required": False, "description": "Border width."},
-        {"name": "border_radius", "type": "number", "required": False, "description": "Border radius."},
-        {"name": "text_color", "type": "string", "required": False, "description": "Text color."},
-        {"name": "font_size", "type": "number", "required": False, "description": "Font size."},
-        {"name": "opacity", "type": "number", "required": False, "description": "Opacity 0-1."},
-        {"name": "padding", "type": "number", "required": False, "description": "Padding."},
-    ],
-    returns="updated layout state",
-    examples=["Make the north arrow a compass style", "Set the legend background to transparent white"],
-    tags=["layout", "canvas", "style"],
-    needs_context=True,
-)
-def layout_update_style(
-    ctx: ToolContext,
-    element_id: str,
-    variant: Optional[str] = None,
-    fill_color: Optional[str] = None,
-    stroke_color: Optional[str] = None,
-    stroke_width: Optional[float] = None,
-    background_color: Optional[str] = None,
-    background_opacity: Optional[float] = None,
-    border_color: Optional[str] = None,
-    border_width: Optional[float] = None,
-    border_radius: Optional[float] = None,
-    text_color: Optional[str] = None,
-    font_size: Optional[float] = None,
-    opacity: Optional[float] = None,
-    padding: Optional[float] = None,
-) -> dict:
-    mapping = {
-        "variant": variant,
-        "fillColor": fill_color,
-        "strokeColor": stroke_color,
-        "strokeWidth": stroke_width,
-        "backgroundColor": background_color,
-        "backgroundOpacity": background_opacity,
-        "borderColor": border_color,
-        "borderWidth": border_width,
-        "borderRadius": border_radius,
-        "textColor": text_color,
-        "fontSize": font_size,
-        "opacity": opacity,
-        "padding": padding,
-    }
-    style = {k: v for k, v in mapping.items() if v is not None}
-    return run_async_from_sync(ctx.request("rpc.ui.layout.update_style", {"element_id": element_id, "style": style}))
-
-
-@tool(
-    name="layout_update_props",
-    display_name="Layout: Update Element Properties",
-    description="Update semantic properties such as text content, scale bar label, or segment count.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "element_id", "type": "string", "required": True, "description": "Layout element id."},
-        {"name": "text", "type": "string", "required": False, "description": "Text element content."},
-        {"name": "label", "type": "string", "required": False, "description": "Scale bar label."},
-        {"name": "segments", "type": "number", "required": False, "description": "Scale bar segment count."},
-        {"name": "auto_label", "type": "boolean", "required": False, "description": "Scale bar auto label flag. True makes labels update from map scale and element width."},
-        {"name": "layer_ids", "type": "string", "required": False, "description": "Comma-separated layer ids used by legend elements."},
-        {"name": "grouped", "type": "boolean", "required": False, "description": "Legend grouping flag. True groups selected layers into one legend."},
-        {"name": "title", "type": "string", "required": False, "description": "Legend title."},
-    ],
-    returns="updated layout state",
-    examples=["Set the map title", "Change scale bar label"],
-    tags=["layout", "canvas", "element"],
-    needs_context=True,
-)
-def layout_update_props(
-    ctx: ToolContext,
-    element_id: str,
-    text: Optional[str] = None,
-    label: Optional[str] = None,
-    segments: Optional[int] = None,
-    auto_label: Optional[bool] = None,
-    layer_ids: Optional[Union[str, list[str]]] = None,
-    grouped: Optional[bool] = None,
-    title: Optional[str] = None,
-) -> dict:
-    props: dict[str, Any] = {}
-    if text is not None:
-        props["text"] = text
-    if label is not None:
-        props["label"] = label
-    if segments is not None:
-        props["segments"] = int(segments)
-    if auto_label is not None:
-        props["autoLabel"] = bool(auto_label)
-    if layer_ids is not None:
-        if isinstance(layer_ids, str):
-            props["layerIds"] = [item.strip() for item in layer_ids.split(",") if item.strip()]
-        else:
-            props["layerIds"] = list(layer_ids)
-    if grouped is not None:
-        props["grouped"] = bool(grouped)
-    if title is not None:
-        props["title"] = title
-    return run_async_from_sync(ctx.request("rpc.ui.layout.update_props", {"element_id": element_id, "props": props}))
-
-
-@tool(
-    name="layout_update_map_view",
-    display_name="Layout: Update Map Frame View",
-    description="Adjust the internal image position and scale of a map-frame without moving the outer frame.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "element_id", "type": "string", "required": True, "description": "Map frame element id."},
-        {"name": "x", "type": "number", "required": False, "description": "Internal horizontal pan percent -100 to 100."},
-        {"name": "y", "type": "number", "required": False, "description": "Internal vertical pan percent -100 to 100."},
-        {"name": "scale", "type": "number", "required": False, "description": "Internal scale 0.12-8."},
-    ],
-    returns="updated layout state",
-    examples=["Zoom the map image inside the frame", "Pan the map content left inside the frame"],
-    tags=["layout", "canvas", "map-frame"],
-    needs_context=True,
-)
-def layout_update_map_view(
-    ctx: ToolContext,
-    element_id: str,
-    x: Optional[float] = None,
-    y: Optional[float] = None,
-    scale: Optional[float] = None,
-) -> dict:
-    map_view = {k: v for k, v in {"x": x, "y": y, "scale": scale}.items() if v is not None}
-    return run_async_from_sync(ctx.request("rpc.ui.layout.update_map_view", {"element_id": element_id, "map_view": map_view}))
-
-
-@tool(
-    name="layout_capture_map",
-    display_name="Layout: Capture Current Map",
-    description="Capture the current map canvas into the layout map frame snapshot.",
-    category="visualization",
-    group="layout",
-    params=[],
-    returns="dict with success and has_snapshot",
-    examples=["Refresh the layout map frame from the current map"],
-    tags=["layout", "canvas", "map-frame"],
-    needs_context=True,
-)
-def layout_capture_map(ctx: ToolContext) -> dict:
-    return run_async_from_sync(ctx.request("rpc.ui.layout.capture_map", {}))
-
-
-@tool(
-    name="layout_remove_element",
-    display_name="Layout: Remove Element",
-    description="Remove a layout element by id.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "element_id", "type": "string", "required": True, "description": "Layout element id."},
-    ],
-    returns="updated layout state",
-    examples=["Remove an extra legend"],
-    tags=["layout", "canvas", "element"],
-    needs_context=True,
-)
-def layout_remove_element(ctx: ToolContext, element_id: str) -> dict:
-    return run_async_from_sync(ctx.request("rpc.ui.layout.remove_element", {"element_id": element_id}))
-
-
-@tool(
-    name="layout_export",
-    display_name="Layout: Export PNG",
-    description="Export the current layout composer canvas as a PNG. Provide save_path to write a file.",
-    category="visualization",
-    group="layout",
-    params=[
-        {"name": "save_path", "type": "string", "required": False, "description": "Absolute or workspace-relative output path."},
-        {"name": "pixel_ratio", "type": "number", "required": False, "default": 2, "description": "Export pixel ratio 1-4."},
-        {"name": "file_name", "type": "string", "required": False, "description": "Download file name if save_path is omitted."},
-    ],
-    returns="dict with saved_to or file_name plus width/height",
-    examples=["Export the final layout to figures/final_map.png"],
-    tags=["layout", "canvas", "export"],
-    needs_context=True,
-)
-def layout_export(
-    ctx: ToolContext,
-    save_path: Optional[str] = None,
-    pixel_ratio: Optional[float] = 2,
-    file_name: Optional[str] = None,
-) -> dict:
-    payload: dict[str, Any] = {"pixel_ratio": float(pixel_ratio or 2)}
-    if save_path:
-        payload["save_path"] = _resolve_workspace_path(ctx, save_path)
-    if file_name:
-        payload["file_name"] = file_name
-    return run_async_from_sync(ctx.request("rpc.ui.layout.export", payload))

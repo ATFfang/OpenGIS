@@ -1,3 +1,4 @@
+import { CloseButton } from '@/components/CloseButton'
 /**
  * FeatureAttributePanel — A floating panel that displays feature attributes
  * when the user clicks on map features in identify mode.
@@ -11,11 +12,9 @@
  */
 import { useState, useEffect, useMemo } from 'react'
 import {
-  X,
   ChevronLeft,
   ChevronRight,
   MapPin,
-  Layers,
   Copy,
   Check,
 } from 'lucide-react'
@@ -121,104 +120,61 @@ export function FeatureAttributePanel({
     GEOM_COLORS[feature.geometryType] ?? 'bg-bg-tertiary text-text-muted'
 
   return (
-    <div className="absolute bottom-4 right-4 z-20 animate-slide-up">
-      <div
-        className="
-          w-[340px] max-h-[420px]
-          glass rounded-xl panel-shadow
-          flex flex-col overflow-hidden
-          border border-border
-        "
-      >
-        {/* ─── Header ─────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border shrink-0">
-          <div className="w-6 h-6 rounded-md bg-accent-primary/15 flex items-center justify-center">
-            <MapPin className="w-3.5 h-3.5 text-accent-primary" />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <h3 className="text-xs font-semibold text-text-primary truncate">
-              {feature.layerName}
-            </h3>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span
-                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${geomColorClass}`}
-              >
-                {feature.geometryType}
-              </span>
+    <section aria-label={feature.layerName} className="pointer-events-auto flex min-h-0 w-full max-w-[340px] max-h-[420px] flex-col animate-slide-up">
+      <div className="map-selection-glass flex min-h-0 flex-col overflow-hidden rounded-xl">
+        <header className="flex shrink-0 items-center gap-2 px-3 py-2">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-xs font-semibold text-text-primary">{feature.layerName}</h3>
+            <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
+              <span className={`shrink-0 rounded px-1 ${geomColorClass}`}>{feature.geometryType}</span>
               {feature.coordinates && (
-                <span className="text-[10px] text-text-muted font-mono">
-                  {feature.coordinates[1].toFixed(4)},{' '}
-                  {feature.coordinates[0].toFixed(4)}
+                <span className="truncate font-mono text-text-muted">
+                  {feature.coordinates[1].toFixed(4)}, {feature.coordinates[0].toFixed(4)}
                 </span>
               )}
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
-            title={t.map.close}
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* ─── Pagination (multi-feature) ─────────────────────── */}
-        {features.length > 1 && (
-          <div className="flex items-center justify-between px-3 py-1.5 border-b border-border bg-bg-tertiary/50 shrink-0">
-            <button
-              onClick={() =>
-                setCurrentIndex((i) => (i - 1 + features.length) % features.length)
-              }
-              className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-              title={t.map.previousFeature}
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="flex items-center gap-1.5">
-              <Layers className="w-3 h-3 text-text-muted" />
-              <span className="text-[11px] text-text-secondary font-medium">
-                {currentIndex + 1}{' '}
-                <span className="text-text-muted">/ {features.length}</span>
-              </span>
+          {features.length > 1 && (
+            <div className="flex shrink-0 items-center gap-0.5 text-[10px] text-text-muted">
+              <button
+                type="button"
+                onClick={() => setCurrentIndex((i) => (i - 1 + features.length) % features.length)}
+                className="flex h-5 w-5 items-center justify-center rounded hover:bg-bg-hover hover:text-text-primary"
+                title={t.map.previousFeature}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="whitespace-nowrap">{currentIndex + 1}/{features.length}</span>
+              <button
+                type="button"
+                onClick={() => setCurrentIndex((i) => (i + 1) % features.length)}
+                className="flex h-5 w-5 items-center justify-center rounded hover:bg-bg-hover hover:text-text-primary"
+                title={t.map.nextFeature}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
-
-            <button
-              onClick={() =>
-                setCurrentIndex((i) => (i + 1) % features.length)
-              }
-              className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 transition-colors"
-              title={t.map.nextFeature}
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+          )}
+          <CloseButton
+            type="button"
+            onClick={onClose}
+            title={t.map.close}
+          />
+        </header>
 
         {/* ─── Attribute Table ────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto scrollbar-thin">
+        <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
           {filteredProps.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-text-muted">
-              <div className="w-10 h-10 rounded-full bg-bg-tertiary flex items-center justify-center mb-2">
-                <MapPin className="w-4 h-4" />
-              </div>
-              <span className="text-xs">{t.map.noAttributes}</span>
-            </div>
+            <p className="px-3 pb-3 text-xs text-text-muted">{t.map.noAttributes}</p>
           ) : (
-            <table className="w-full text-xs">
-              <thead className="sticky top-0 z-10">
-                <tr className="bg-bg-secondary border-b border-border">
-                  <th className="text-left px-3 py-1.5 text-text-muted font-medium w-[38%]">
-                    {t.map.field}
-                  </th>
-                  <th className="text-left px-3 py-1.5 text-text-muted font-medium">
-                    {t.map.value}
-                  </th>
-                  <th className="w-7" />
-                </tr>
-              </thead>
+            <table className="w-full table-fixed text-xs">
+              <colgroup>
+                <col className="w-[38%]" />
+                <col />
+                <col className="w-7" />
+              </colgroup>
               <tbody>
                 {filteredProps.map(([key, value], idx) => (
                   <tr
@@ -228,9 +184,9 @@ export function FeatureAttributePanel({
                       ${idx % 2 === 0 ? 'bg-transparent' : 'bg-bg-tertiary/30'}
                     `}
                   >
-                    <td className="px-3 py-1.5 text-text-secondary font-medium break-all align-top">
+                    <th scope="row" className="break-all px-3 py-1.5 text-left align-top font-medium text-text-secondary">
                       {key}
-                    </td>
+                    </th>
                     <td className="px-3 py-1.5 text-text-primary break-words align-top font-mono text-[11px]">
                       {formatValue(value)}
                     </td>
@@ -253,15 +209,7 @@ export function FeatureAttributePanel({
             </table>
           )}
         </div>
-
-        {/* ─── Footer ─────────────────────────────────────────── */}
-        <div className="px-3 py-1.5 border-t border-border bg-bg-tertiary/30 shrink-0">
-          <span className="text-[10px] text-text-muted">
-            {filteredProps.length} {t.map.fields}
-            {features.length > 1 && ` · ${features.length} ${t.map.featuresAtPoint}`}
-          </span>
-        </div>
       </div>
-    </div>
+    </section>
   )
 }

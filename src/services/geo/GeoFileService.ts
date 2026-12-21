@@ -1,3 +1,4 @@
+import { selectPointRenderer } from '@/features/map/renderers/selectPointRenderer'
 /**
  * GeoFileService — the single entry point for loading GIS files.
  *
@@ -25,6 +26,7 @@ import {
 } from './parsers'
 import { getDefaultStyle } from './defaultStyles'
 import { makeHandledVectorData, shouldHandleLayer } from './layerDataRegistry'
+import { isLocalRasterFile, loadRasterPath } from './rasterLoader'
 import { registerRasterBuffer } from './rasterSourceRegistry'
 
 /** Supported file extensions and their source types */
@@ -49,7 +51,7 @@ const EXTENSION_MAP: Record<string, DataSourceType> = {
  */
 export function isSupportedExtension(fileName: string): boolean {
   const ext = getExtension(fileName)
-  return ext in EXTENSION_MAP
+  return ext in EXTENSION_MAP || isLocalRasterFile(fileName)
 }
 
 /**
@@ -59,11 +61,23 @@ export function getSupportedExtensions(): string[] {
   return Object.keys(EXTENSION_MAP)
 }
 
+export async function loadRasterLayerFromPath(path: string): Promise<MapLayerDefinition> {
+  const fileName = path.split(/[\\/]/).pop() ?? path
+  const { data, size } = await loadRasterPath(path)
+  return buildLayerDefinition(fileName, {
+    fileName, extension: getExtension(fileName), sourceType: 'geotiff', fileSize: size, filePath: path,
+  }, data)
+}
+
 /**
  * Load a single file and return a MapLayerDefinition.
  * For text-based formats (GeoJSON, CSV, KML).
  */
 export async function loadGeoFile(file: File): Promise<MapLayerDefinition> {
+  const sourcePath = globalThis.window?.electronAPI?.getPathForFile?.(file) ||
+    (file as File & { path?: string }).path
+  if (sourcePath && isLocalRasterFile(file.name)) return loadRasterLayerFromPath(sourcePath)
+
   const ext = getExtension(file.name)
   const sourceType = EXTENSION_MAP[ext]
 
@@ -100,18 +114,19 @@ export async function loadGeoFile(file: File): Promise<MapLayerDefinition> {
     }
     case 'geotiff': {
       const buffer = await file.arrayBuffer()
-      const sourcePath = typeof (file as File & { path?: unknown }).path === 'string'
-        ? (file as File & { path: string }).path
-        : undefined
-      const sourceBufferId = sourcePath ? undefined : registerRasterBuffer(buffer)
-      parsedData = await parseGeoTIFF(buffer, file.name, { sourcePath, sourceBufferId })
+      parsedData = await parseGeoTIFF(buffer, file.name)
+      parsedData.sourceBufferId = registerRasterBuffer(buffer)
+      parsedData.rerenderable = true
       break
     }
     default:
       throw new Error(`Format "${sourceType}" requires special handling. Use loadGeoFiles() for Shapefiles.`)
   }
 
-  return buildLayerDefinition(file.name, meta, parsedData)
+  if (shouldHandleLayer(file.size)) {
+    meta.filePath = globalThis.window?.electronAPI?.getPathForFile?.(file) || undefined
+  }
+  return buildLayerDefinition(file.name, meta, parsedData, sourceType === 'geojson' ? file : undefined)
 }
 
 /**
@@ -131,7 +146,7 @@ export async function loadGeoFiles(files: File[]): Promise<MapLayerDefinition[]>
     if (sourceType === 'shapefile') {
       const buffer = await file.arrayBuffer()
       shapefileFiles.push({ name: file.name.toLowerCase(), buffer })
-    } else if (sourceType) {
+    } else if (sourceType || isLocalRasterFile(file.name)) {
       otherFiles.push(file)
     }
     // Silently skip unsupported files
@@ -155,7 +170,7 @@ export async function loadGeoFiles(files: File[]): Promise<MapLayerDefinition[]>
           sourceType: 'shapefile',
           fileSize: totalSize,
         }
-        results.push(buildLayerDefinition(baseName, meta, parsedData))
+        results.push(await buildLayerDefinition(baseName, meta, parsedData))
       } catch (err) {
         console.error(`Failed to parse shapefile "${baseName}":`, err)
       }
@@ -182,17 +197,18 @@ function getExtension(fileName: string): string {
   return dotIdx !== -1 ? fileName.slice(dotIdx).toLowerCase() : ''
 }
 
-function buildLayerDefinition(
+async function buildLayerDefinition(
   displayName: string,
   meta: DataSourceMeta,
-  data: ParsedData
-): MapLayerDefinition {
+  data: ParsedData,
+  sourceFile?: File,
+): Promise<MapLayerDefinition> {
   // Strip extension for display name
   const dotIdx = displayName.lastIndexOf('.')
   const name = dotIdx !== -1 ? displayName.slice(0, dotIdx) : displayName
 
   const style = data.kind === 'vector'
-    ? getDefaultStyle(data.geometryType)
+    ? (await selectPointRenderer('auto', data, getDefaultStyle(data.geometryType))).style
     : {
         renderType: 'raster' as const,
         color: '#ffffff',
@@ -207,6 +223,7 @@ function buildLayerDefinition(
     ? makeHandledVectorData(data, {
         handleId: `vector:${id}`,
         sizeBytes: meta.fileSize,
+        sourceFile,
       })
     : data
 

@@ -31,15 +31,6 @@ _REASONING_COMMENT_MARKERS = (
     "需要先",
     "但不行",
 )
-_WORKER_WAIT_MARKERS = (
-    "worker",
-    "dynamic map",
-    "dynamic_layer",
-    "emit_dynamic",
-    "等待",
-    "完成更新",
-    "更新完成",
-)
 
 
 def validate_execute_code_payload(code: str) -> str | None:
@@ -63,7 +54,6 @@ def validate_execute_code_payload(code: str) -> str | None:
         except ValueError:
             continue
     if sleep_seconds and max(sleep_seconds) >= 15:
-        lowered = code.lower()
         meaningful_lines = [
             line.strip()
             for line in code.splitlines()
@@ -73,13 +63,9 @@ def validate_execute_code_payload(code: str) -> str | None:
             line.startswith(("import ", "from ", "print(", "time.sleep(", "asyncio.sleep(", "sleep("))
             for line in meaningful_lines
         )
-        mentions_worker_wait = any(marker in lowered for marker in _WORKER_WAIT_MARKERS)
-        if wait_only or mentions_worker_wait:
+        if wait_only:
             return (
-                "execute_code.code appears to be waiting for a resident worker "
-                "with a long sleep. Do not block the agent loop with time.sleep; "
-                "call wait_worker_update(worker_id=..., timeout=...) or get_worker "
-                "to inspect worker progress."
+                "Do not block execute_code with a long sleep."
             )
 
     suspicious_total = 0

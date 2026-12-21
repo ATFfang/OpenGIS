@@ -39,14 +39,6 @@ const DEFAULT_PALETTES: Record<number, string[]> = {
   7: ['#fde725', '#bddf26', '#5ec962', '#21918c', '#31688e', '#440154', '#20103a'],
 }
 
-/** 缓存 buildGraduated 的计算结果，避免直接修改 def.style.graduated */
-const graduateCache = new Map<string, { breaks: number[]; palette: string[] }>()
-
-/** 供 legend 组件读取计算结果的 getter */
-export function getGraduatedCache(defId: string): { breaks: number[]; palette: string[] } | undefined {
-  return graduateCache.get(defId)
-}
-
 export const graduatedRenderer: LayerRenderer = {
   renderType: 'graduated',
 
@@ -63,9 +55,7 @@ export const graduatedRenderer: LayerRenderer = {
 
     if (map.getLayer(mainLayerId)) return
 
-    const { colorExpr, breaks, palette } = buildGraduated(def)
-    // 存入缓存，供 legend 组件读取（不再直接修改 def.style）
-    graduateCache.set(def.id, { breaks, palette })
+    const { colorExpr } = buildGraduated(def)
 
     const fillOpacity = def.style.fillOpacity ?? def.style.opacity
     const opacity = compileNumericVisualVariable(def, def.style.opacityVariable, fillOpacity, {
@@ -161,8 +151,7 @@ export const graduatedRenderer: LayerRenderer = {
     const { geomRenderType, mainLayerId } = geomToRenderLayer(def)
     if (!ctx.map.getLayer(mainLayerId)) return
 
-    const { colorExpr, breaks, palette } = buildGraduated(def)
-    graduateCache.set(def.id, { breaks, palette })
+    const { colorExpr } = buildGraduated(def)
 
     const fillOpacity = def.style.fillOpacity ?? def.style.opacity
     const opacity = compileNumericVisualVariable(def, def.style.opacityVariable, fillOpacity, {
@@ -259,7 +248,7 @@ function geomToRenderLayer(def: MapLayerDefinition): {
  * @param def - 图层定义
  * @returns 包含颜色表达式、断点数组和色带的对象
  */
-function buildGraduated(def: MapLayerDefinition): {
+export function buildGraduated(def: MapLayerDefinition): {
   colorExpr: any
   breaks: number[]
   palette: string[]

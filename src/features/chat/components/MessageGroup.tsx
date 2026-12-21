@@ -1,16 +1,17 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { Check, Copy, Pencil } from 'lucide-react'
+import { Check, ChevronRight, Copy, Pencil } from 'lucide-react'
 import { useT } from '@/i18n'
 import { messagePartsForRender } from '@/services/chatMessageParts'
 import type { ChatMessage } from '@/types/chat'
-import type { MessageRole } from '../groupMessages'
+import { splitToolHistory, type MessageRole } from '../groupMessages'
 
 interface MessageGroupProps {
   role: MessageRole
   items: ChatMessage[]
   onEditUser?: (text: string) => void
   highlighted?: boolean
-  children: ReactNode
+  live?: boolean
+  renderMessage: (message: ChatMessage, index: number) => ReactNode
 }
 
 export function MessageGroup({
@@ -18,12 +19,13 @@ export function MessageGroup({
   items,
   onEditUser,
   highlighted = false,
-  children,
+  live = false,
+  renderMessage,
 }: MessageGroupProps) {
   const t = useT()
 
   if (role === 'system') {
-    return <div className={`${highlighted ? 'bg-accent-primary/5' : ''} px-5 transition-colors`}>{children}</div>
+    return <div className={`${highlighted ? 'bg-accent-primary/5' : ''} px-5 transition-colors`}>{items.map(renderMessage)}</div>
   }
 
   if (role === 'user') {
@@ -32,7 +34,7 @@ export function MessageGroup({
       <div className={`${highlighted ? 'bg-accent-primary/5' : ''} px-5 py-1.5 animate-fade-in group/msg transition-colors`}>
         <div className="flex justify-end">
           <div className="max-w-[85%] min-w-0">
-            {children}
+            {items.map(renderMessage)}
             <div className="flex justify-end gap-0.5 mt-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
               {userText && onEditUser && (
                 <MessageActionButton
@@ -49,11 +51,32 @@ export function MessageGroup({
     )
   }
 
-  const groupText = extractGroupText(items)
+  const groupText = items.some((item) => item.say === 'text' && item.partial)
+    ? ''
+    : extractGroupText(items)
+  const { before, tools, after, active } = splitToolHistory(items, live)
   return (
     <div className={`${highlighted ? 'bg-accent-primary/5' : ''} px-5 py-1.5 animate-fade-in group/msg transition-colors`}>
       <div className="min-w-0 space-y-2">
-        {children}
+        {before.map(renderMessage)}
+        {active.length > 0 && (
+          <div role="status" className="space-y-1.5 border-l border-accent-primary/35 pl-3">
+            <div className="text-xs font-medium text-text-muted">{t.chat.currentTool}</div>
+            {active.map(renderMessage)}
+          </div>
+        )}
+        {tools.length > 0 && (
+          <details key={live ? 'completed-tools' : 'tool-history'} className="group/tool-history">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md px-1 py-1 text-xs text-text-muted hover:text-text-primary [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-3.5 w-3.5 group-open/tool-history:rotate-90" aria-hidden />
+              {live ? t.chat.completedTools : t.chat.toolHistory}
+            </summary>
+            <div className="space-y-2 py-2 pl-4">
+              {tools.map(renderMessage)}
+            </div>
+          </details>
+        )}
+        {after.map(renderMessage)}
         {groupText && (
           <div className="flex gap-0.5 opacity-0 group-hover/msg:opacity-100 transition-opacity">
             <CopyActionButton text={groupText} />

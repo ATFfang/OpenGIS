@@ -54,8 +54,14 @@ export async function ensurePythonEnv(
       // venv exists but broken — fall through to recreate
     }
     if (version.includes('Python 3')) {
-      const needsUpgrade = appVersion && checkVersionMismatch(versionFile, appVersion)
-      if (needsUpgrade || !canImportMcp(venvPython)) {
+      let operationDependenciesReady = true
+      try {
+        execFileSync(venvPython, ['-c', 'from jsonschema import Draft202012Validator; from packaging.requirements import Requirement'], { timeout: 5000, stdio: 'ignore' })
+      } catch {
+        operationDependenciesReady = false
+      }
+      const needsUpgrade = !operationDependenciesReady || (appVersion && checkVersionMismatch(versionFile, appVersion))
+      if (needsUpgrade) {
         await pipInstall(venvPython, backendPath, onProgress)
         if (appVersion) writeVersionFile(versionFile, appVersion)
       }
@@ -298,14 +304,6 @@ async function selectPipMirror(): Promise<string | null> {
 
 const PIP_STALL_TIMEOUT_MS = 90_000  // 90s no output = stalled
 
-function canImportMcp(venvPython: string): boolean {
-  try {
-    execFileSync(venvPython, ['-I', '-c', 'import mcp'], { stdio: 'pipe', timeout: 10_000 })
-    return true
-  } catch {
-    return false
-  }
-}
 
 async function pipInstall(
   venvPython: string,
@@ -447,9 +445,6 @@ async function pipInstall(
       reject(new Error(`无法启动 pip: ${err.message}\n\n请确保 Python 环境完整。`))
     })
   })
-  if (!canImportMcp(venvPython)) {
-    throw new Error('Python 依赖安装后仍无法导入 mcp，请重试。')
-  }
 }
 
 // ─── Helpers ───────────────────────────────────────────────────

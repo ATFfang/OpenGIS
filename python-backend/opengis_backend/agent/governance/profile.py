@@ -3,7 +3,7 @@
 Profiles are the control-plane identity of an agent. They describe what the
 agent is allowed to do, which tools it should see, and how much autonomy it has.
 This makes OpenGIS agents configurable instead of baking every behavior into
-AgentLoop/WorkflowLoop branches.
+Pi branches.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PLAN_STEPS = 3
 DEFAULT_EXPLORE_STEPS = 4
-DEFAULT_WORKFLOW_STEPS = 8
 DEFAULT_SUBAGENT_STEPS = 4
 
 
@@ -30,7 +29,6 @@ class AgentMode(str, Enum):
     PLAN = "plan"
     EXPLORE = "explore"
     REPORT = "report"
-    WORKFLOW = "workflow"
     SUBAGENT = "subagent"
     SYSTEM = "system"
 
@@ -63,7 +61,7 @@ class AgentProfile:
             name="gis-build",
             mode=AgentMode.BUILD,
             description="Default autonomous GIS task execution agent.",
-            tool_groups=["core", "qgis", "osm", "datasource", "worker"],
+            tool_groups=["core", "osm", "datasource"],
             permission_level=PermissionLevel.SAFE_WRITE,
             max_steps=max_steps,
             metadata={},
@@ -106,21 +104,6 @@ class AgentProfile:
                 "max_code_steps": min(steps, 2),
                 "max_tool_steps": steps * 2,
                 "max_work_steps": steps * 2,
-            },
-        )
-
-    @staticmethod
-    def workflow_runner(max_steps: int | None = None) -> "AgentProfile":
-        steps = int(max_steps or DEFAULT_WORKFLOW_STEPS)
-        return AgentProfile(
-            name="workflow-runner",
-            mode=AgentMode.WORKFLOW,
-            description="Structured workflow node execution agent.",
-            tool_groups=None,
-            permission_level=PermissionLevel.SAFE_WRITE,
-            max_steps=steps,
-            metadata={
-                "max_provider_turns": steps,
             },
         )
 
@@ -171,7 +154,6 @@ DEFAULT_AGENT_PROFILES: dict[str, AgentProfile] = {
     "gis-build": AgentProfile.gis_build(),
     "gis-plan": AgentProfile.gis_plan(),
     "gis-explore": AgentProfile.gis_explore(),
-    "workflow-runner": AgentProfile.workflow_runner(),
     "gis-subagent": AgentProfile.subagent(),
 }
 
@@ -232,6 +214,5 @@ __all__ = [
     "DEFAULT_AGENT_PROFILES",
     "DEFAULT_PLAN_STEPS",
     "DEFAULT_EXPLORE_STEPS",
-    "DEFAULT_WORKFLOW_STEPS",
     "DEFAULT_SUBAGENT_STEPS",
 ]

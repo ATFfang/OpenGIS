@@ -421,7 +421,8 @@ if __name__ == "__main__":
         
         input_path = p.get("input_path")
         if not input_path:
-            print(json.dumps({"success": False, "error": "缺少必需参数: input_path"}, ensure_ascii=False))
+            with open(sys.argv[output_idx], "w", encoding="utf-8") as output:
+                json.dump({"success": False, "error": "缺少必需参数: input_path"}, output, ensure_ascii=False)
             sys.exit(1)
         
         if not os.path.isabs(input_path):
@@ -467,9 +468,11 @@ if __name__ == "__main__":
                     encoding=p.get("encoding"),
                     wkt_col=p.get("wkt_col"),
                 )
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+            with open(sys.argv[output_idx], "w", encoding="utf-8") as output:
+                json.dump(result, output, ensure_ascii=False, indent=2)
         except Exception as e:
-            print(json.dumps({"success": False, "error": str(e), "error_type": type(e).__name__}, ensure_ascii=False, indent=2))
+            with open(sys.argv[output_idx], "w", encoding="utf-8") as output:
+                json.dump({"success": False, "error": str(e), "error_type": type(e).__name__}, output, ensure_ascii=False)
             sys.exit(1)
     else:
         print("Usage: python main.py --input <input.json> --output <output.json>")

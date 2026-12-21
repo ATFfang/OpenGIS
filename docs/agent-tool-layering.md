@@ -1,107 +1,23 @@
-# Agent Tool Layering
+> ⚠️ 迁移中：当前实现已切换到 TS Agent Host（`docs/ts-agent-host-architecture.md`），本文描述的是之前的 Python host 时代。
 
-OpenGIS separates executable tools into coarse tool packs.  The global tool
-registry may still load every built-in tool for manual UI/RPC use, but
-autonomous agent loops should see only packs that are appropriate for the
-current profile.
+# OpenGIS Pi 工具分层
 
-## Current Runtime Rule
+## 一次任务的调用路径
 
-- `layout` is manual UI only. Layout composer functions stay registered for the
-  frontend/RPC surface, but they are not exposed to autonomous agent loops.
-- `report` is skill-led. Report generation and academic-writing workflows are
-  represented by the built-in `report` skill, not by always-on function schemas.
-- `manual_ui` tools are not exposed to agents. Currently this includes
-  `set_basemap`, because basemap style is user/UI state.
+1. Python 根据 profile、任务指定的 group、功能开关和禁用名单过滤工具。Pi 进程只能访问这份清单。连接测试和标题生成没有业务工具。
+2. `agent/pi_bridge.py` 把历史、任务提示、工具定义和预算发送到 `electron/agent/pi.ts`。Pi 负责模型流、顺序调用和终止。Python 保存配对的调用与结果，取消时丢弃未配对的调用。
+3. 首次请求带上常用工具和根据任务选出的 pack。模型可用 `load_tools` 补充其他允许的 pack，下一步生效。全部加载后移除加载工具。新任务重新选择，历史消息保留。
+4. `ToolRuntime` 校验业务工具参数和权限。桌面端首次操作地图时通过 `rpc.agent.open_map_channel` 建立任务专用的本地连接。Pi 使用一次性凭据连接 preload，直接调用已有地图处理器并等待回执。浏览器没有 preload 时保留 WebSocket 路径。图层样式与可见性在一次操作中更新。GeoJSON 文件按路径传递，前端负责解析。
+5. Python 执行器按需启动。任务内共享命名空间，任务结束或取消时回收。Python 调用注册工具也要经过权限检查。
 
-The central classification lives in
-`python-backend/opengis_backend/agent/execution/tool_packs.py`.
+## 上下文与任务设置
 
-Normal chat turns no longer expose the whole agent profile schema.  They start
-with a small default pack set:
+- `electron/agent/compaction.ts` 接入 Pi 的 `transformContext`。每次请求前用 `pi-ai` 的 `estimateContextTokens` 计算用量。接近窗口限制时按需加载 `pi-coding-agent`，调用 `shouldCompact`、`findCutPoint` 和 `generateSummaryWithUsage`。只使用 SDK 压缩接口，不引入 CLI 的文件或命令行工具。
+- 模型窗口优先读取 Pi 目录。未识别的自定义模型沿用 128000 token 窗口假设。摘要使用当前模型和同一请求预算，生成摘要时不暴露工具。
+- 系统消息和工具声明独立保留。只有成功生成摘要后才移动归档位置，切分不能把工具调用和结果拆开。恢复时按原始消息位置读取，历史回放仍可查看完整记录。
+- 对话消息携带 `agent_options`。队列仅保存允许的选项，包括采样参数、推理强度、自动压缩、连续失败上限、Python 执行超时、审批交互和结果展示偏好。关闭确认时仍需遵守权限策略，要求审批的操作会被拦截。自动展示偏好通过系统指令传达。
+- `electron/agent/mapChannel.ts` 在 macOS 和 Linux 使用 Unix 域套接字，在 Windows 使用命名管道。通道只接受已注册的地图方法，禁止自动更换底图。任务结束时释放连接。Python 保留工具权限检查、参数适配、输出裁剪和归档。
 
-- `skill`
-- `file`
-- `code`
-- `map`
+## 回归检查
 
-The runtime then adds domain packs from the current turn objective, pending
-intent, and recent failures.  For example:
-
-- layer zoom/query: default packs only.
-- categorized/graduated styling: add `style`.
-- TIFF/raster work: add `raster` and often `style`.
-- 3D/extrusion/camera: add `map_3d`.
-- resident/dynamic workers: add `worker`.
-- operation repair/run: add `operation`.
-- OSM requests: add `osm`.
-
-If the model appears to confuse tool visibility with platform capability, the
-runner retries internally with the full agent tool surface once.  The user
-should not see "this tool is unavailable" when the platform supports the
-capability.
-
-## Pack Classes
-
-- `skill`: load instruction/resource bundles and update user preferences.
-- `file`: workspace file read/write/edit/search operations.
-- `code`: Python execution and reusable scripts.
-- `system`: shell execution.
-- `map`: map layer and view primitives.
-- `style`: vector layer styling, labels, filters, ordering, legends.
-- `raster`: raster loading, inspection, and style updates.
-- `map_3d`: 3D camera/view/extrusion controls.
-- `operation`: reusable geoprocessing operations.
-- `worker`: resident worker lifecycle and dynamic map streams.
-- `workflow`: workflow creation/execution surfaces.
-- `subagent`: child-agent orchestration.
-- `datasource`, `osm`, `qgis`, `web`: external/data connectors.
-- `layout`: manual layout composer.
-- `report`: report and academic-writing workflows.
-- `debug`: agent observability.
-
-## Candidate Removals
-
-These are not deleted yet; they are candidates for future cleanup after usage
-telemetry confirms they are not needed.
-
-- `qgis_call`: keep only if the QGIS bridge is actively supported. Otherwise it
-  adds schema and failure paths for a backend that is often disconnected.
-- `copy_file`, `move_file`, `delete_file`, `create_directory`: keep if agents
-  need file management. Otherwise prefer `write_file` / `edit_file` plus user
-  approval for destructive operations.
-- `webfetch`, `websearch`: keep only for profiles that can use network access.
-  In offline desktop mode they are high-confusion tools.
-- `debug_agent_context`: keep for development profiles, hide from ordinary user
-  profiles once the context debugger UI is mature.
-
-## Token Impact
-
-Measured locally on the `gis-build` profile:
-
-- full filtered profile schema: about `15.1k` estimated tokens.
-- simple map zoom/query packs: about `4.7k` estimated tokens.
-- vector styling packs: about `7.2k` estimated tokens.
-- raster/style packs: about `8.3k` estimated tokens.
-- worker packs: about `6.7k` estimated tokens.
-
-This shifts simple map turns from "full GIS platform" requests toward focused
-provider calls without removing any registered manual/RPC tools.
-
-## Next Architecture Step
-
-The current implementation is a stable deterministic pack router.  The next
-larger upgrade is learned pack expansion:
-
-1. Log user request, selected packs, actually used tools, failures, token usage,
-   and final success.
-2. Resolve the requested capability domain from the turn objective and active
-   workspace state.
-3. Compare deterministic routing with the actually used successful packs.
-4. If a missing-pack condition is detected, expand internally and retry without
-   telling the user the platform lacks the capability.
-5. After enough successful runs, replace or augment the deterministic router
-   with an optional local classifier.
-
-This keeps agent capability stable while avoiding an 80-tool schema on every
-request.
+安装 Node 和 Python 项目依赖后，运行 `npm run typecheck`、`npm test`，并在 python-backend 目录运行 `python -m pytest -q`。Pi 集成测试使用本地回环 HTTP 服务模拟流式模型。桌面地图实际渲染和真实模型的工具选择质量需要单独验证。

@@ -14,6 +14,14 @@ from opengis_backend.agent.governance.permission import PermissionRuntime
 logger = logging.getLogger(__name__)
 
 
+class PythonExecutionFailed(RuntimeError):
+    """Keep sandbox diagnostics available to Pi without marking the step successful."""
+
+    def __init__(self, error: str, content: str):
+        super().__init__(error)
+        self.content = content
+
+
 class PythonExecutionRuntime:
     """Execute Python code through the persistent subprocess executor."""
 
@@ -37,21 +45,21 @@ class PythonExecutionRuntime:
     def execute_code(self, arguments: dict[str, Any]) -> str:
         code = str(arguments.get("code") or "")
         if not code.strip():
-            return json.dumps({"success": False, "error": "No code provided"}, ensure_ascii=False)
+            raise ValueError("No code provided")
         resident_warning = self.resident_dynamic_script_warning(code)
         if resident_warning:
-            return json.dumps(
+            content = json.dumps(
                 {
                     "success": False,
-                    "error": "resident_worker_required",
+                    "error": "resident_loop_unsupported",
                     "message": resident_warning,
-                    "recommended_tool": "start_dynamic_map_worker",
                 },
                 ensure_ascii=False,
             )
+            raise PythonExecutionFailed("resident_loop_unsupported", content)
         platform_import_error = self.platform_import_error(code)
         if platform_import_error:
-            return json.dumps(
+            content = json.dumps(
                 {
                     "success": False,
                     "error": "reserved_platform_import",
@@ -60,19 +68,26 @@ class PythonExecutionRuntime:
                 },
                 ensure_ascii=False,
             )
+            raise PythonExecutionFailed("reserved_platform_import", content)
 
         install_notes: list[str] = []
         installed = self.auto_install_for_code(code)
         if installed:
             install_notes.append(installed)
 
-        result = self.executor_call(code)
+        try:
+            result = self.executor_call(code)
+        except Exception as exc:  # executor-level failures (timeout, cancel, death)
+            raise self._structured_failure(exc, install_notes) from exc
         missing_import = self.missing_import_from_error(getattr(result, "error", None))
         if missing_import:
             retry_install = self.auto_install_for_code(f"import {missing_import}")
             if retry_install:
                 install_notes.append(f"{retry_install}; retrying original code")
-                result = self.executor_call(code)
+                try:
+                    result = self.executor_call(code)
+                except Exception as exc:  # executor-level failures
+                    raise self._structured_failure(exc, install_notes) from exc
 
         parts: list[str] = []
         if install_notes:
@@ -84,8 +99,45 @@ class PythonExecutionRuntime:
             parts.append(str(output))
         error = getattr(result, "error", None)
         if error:
+            state_lost = bool(getattr(result, "state_lost", False))
+            if state_lost:
+                parts.append(
+                    "State lost: the Python namespace was reset. Variables from "
+                    "earlier calls are no longer available."
+                )
             parts.append(f"Error: {error}")
+            raise PythonExecutionFailed(str(error), "\n".join(parts).strip())
         return "\n".join(parts).strip() or "(no output)"
+
+    def _structured_failure(
+        self, exc: Exception, install_notes: list[str]
+    ) -> PythonExecutionFailed:
+        """Translate an executor failure into a model-readable, coded payload.
+
+        The model must be able to distinguish a normal Python exception (state
+        kept) from a timeout / death / cancellation (state lost, do not retry
+        side-effecting code automatically).
+        """
+        code = str(getattr(exc, "code", "") or "EXECUTION_ERROR")
+        state_lost = bool(getattr(exc, "state_lost", False))
+        retryable = code == "EXEC_TIMEOUT"
+        message = str(exc) or type(exc).__name__
+        payload: dict[str, Any] = {
+            "success": False,
+            "error": code,
+            "message": message,
+            "stateLost": state_lost,
+            "retryable": retryable,
+        }
+        if state_lost:
+            payload["hint"] = (
+                "The Python namespace was reset; variables from earlier calls "
+                "are gone. Do not automatically repeat file writes or installs."
+            )
+        if install_notes:
+            payload["notes"] = install_notes
+        content = json.dumps(payload, ensure_ascii=False)
+        return PythonExecutionFailed(code, content)
 
     def execute_code_only_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Proxy child-only helper calls, such as save_plot, into execute_code."""
@@ -105,7 +157,7 @@ class PythonExecutionRuntime:
             if key in allowed and value is not None
         }
         rendered_kwargs = ", ".join(
-            f"{key}={json.dumps(value, ensure_ascii=False)}"
+            f"{key}={value!r}"
             for key, value in kwargs.items()
         )
         return self.execute_code({"code": f"save_plot({rendered_kwargs})"})
@@ -159,8 +211,7 @@ class PythonExecutionRuntime:
             return (
                 "This code looks like a resident dynamic-map refresh loop. "
                 "Do not run it with execute_code/run_script_file: it will stop "
-                "when the agent run stops. Start a resident worker instead, "
-                "preferably with start_dynamic_map_worker, and put the loop in main.py."
+                "when the agent run stops. Use a finite computation instead."
             )
         return None
 
@@ -209,4 +260,4 @@ class PythonExecutionRuntime:
                 return name
         return None
 
-__all__ = ["PythonExecutionRuntime"]
+__all__ = ["PythonExecutionFailed", "PythonExecutionRuntime"]

@@ -1,4 +1,32 @@
+import { openMapChannel } from './agent/mapChannel'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { readBufferChunk } from './ipc/bufferReader'
+
+type ChunkResult = Awaited<ReturnType<typeof readBufferChunk>> | { success: false; error: string }
+
+function readFileChunk(path: string, offset: number, version?: string): Promise<ChunkResult> {
+  return ipcRenderer.invoke('file:read-chunk', path, offset, version)
+}
+
+async function readFileAsBuffer(path: string) {
+  try {
+    const first = await readFileChunk(path, 0)
+    if (!first.success) return first
+    if (first.size === first.buffer.byteLength) return { success: true, buffer: first.buffer }
+    const data = new Uint8Array(first.size)
+    data.set(new Uint8Array(first.buffer))
+    let offset = first.buffer.byteLength
+    while (offset < data.length) {
+      const chunk = await readFileChunk(path, offset, first.version)
+      if (!chunk.success) return chunk
+      data.set(new Uint8Array(chunk.buffer), offset)
+      offset += chunk.buffer.byteLength
+    }
+    return { success: true, buffer: data.buffer }
+  } catch (error) {
+    return { success: false, error: String(error) }
+  }
+}
 
 /**
  * Preload script — exposes safe APIs to the renderer process via contextBridge.
@@ -6,6 +34,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
  */
 
 const electronAPI = {
+  openMapChannel,
   // ---- File System ----
   openFileDialog: (filters?: Electron.FileFilter[]) =>
     ipcRenderer.invoke('file:open-dialog', filters),
@@ -16,15 +45,18 @@ const electronAPI = {
   readFile: (path: string) =>
     ipcRenderer.invoke('file:read', path),
 
-  readFileAsBuffer: (path: string) =>
-    ipcRenderer.invoke('file:read-buffer', path),
+  readFileAsBuffer,
+  readFileChunk,
+  registerRaster: (path: string, style: unknown) => ipcRenderer.invoke('file:register-raster', path, style),
 
-  writeFile: (path: string, content: string) =>
-    ipcRenderer.invoke('file:write', path, content),
+  writeFile: (path: string, content: string, atomic?: boolean) =>
+    ipcRenderer.invoke('file:write', path, content, atomic),
 
   /** Write binary data (ArrayBuffer) to a file. Used for image exports. */
   writeFileBinary: (path: string, buffer: ArrayBuffer) =>
     ipcRenderer.invoke('file:write-binary', path, buffer),
+  writeMapCapture: (workspace: string, id: string, buffer: ArrayBuffer) =>
+    ipcRenderer.invoke('file:write-map-capture', workspace, id, buffer),
 
   getFileInfo: (path: string) =>
     ipcRenderer.invoke('file:info', path),
@@ -64,8 +96,6 @@ const electronAPI = {
 
   /**
    * Ensure a directory exists (creates intermediate parents as needed).
-   * Used by features like Workflows that need to lazily create a
-   * `workspace/workflows/` folder before saving the first file.
    */
   ensureDirectory: (path: string) =>
     ipcRenderer.invoke('file:mkdir', path),
@@ -130,6 +160,14 @@ const electronAPI = {
     return () => ipcRenderer.removeListener('project:selected', handler)
   },
 
+  onSaveMapState: (callback: () => Promise<void>) => {
+    const handler = () => {
+      void Promise.resolve().then(callback).catch(console.error).finally(() => ipcRenderer.send('project:map-state-saved'))
+    }
+    ipcRenderer.on('project:save-map-state', handler)
+    return () => ipcRenderer.removeListener('project:save-map-state', handler)
+  },
+
   // ---- System ----
   getLogDir: () =>
     ipcRenderer.invoke('system:get-log-dir') as Promise<string | null>,
@@ -148,6 +186,41 @@ const electronAPI = {
 
   // ---- Window ----
   setTitleBarTheme: (isDark: boolean) => ipcRenderer.send('window:set-titlebar-theme', isDark),
+
+  // ---- TS agent host / persistent Pi runtime (Main-owned) ----
+  piStartRun: (request: any) => ipcRenderer.invoke('pi:start-run', request),
+  piCancel: (conversationId?: string, runId?: string) =>
+    ipcRenderer.invoke('pi:cancel', conversationId ? { conversationId, runId } : undefined),
+  piSteer: (inputId: string, text: string, conversationId?: string, runId?: string) =>
+    ipcRenderer.invoke('pi:steer', { inputId, text, conversationId, runId }),
+  piFollowUp: (inputId: string, text: string, conversationId?: string, runId?: string) =>
+    ipcRenderer.invoke('pi:follow-up', { inputId, text, conversationId, runId }),
+  piWithdraw: (inputId: string, conversationId?: string, runId?: string) =>
+    ipcRenderer.invoke('pi:withdraw', { inputId, conversationId, runId }),
+  piStatus: () => ipcRenderer.invoke('pi:status'),
+  piTestConnection: (config: any) => ipcRenderer.invoke('pi:test-connection', config),
+  onPiNotification: (callback: (method: string, params: any) => void) => {
+    const handler = (_event: any, notification: { method: string; params: any }) =>
+      callback(notification.method, notification.params)
+    ipcRenderer.on('pi:notification', handler)
+    return () => ipcRenderer.removeListener('pi:notification', handler)
+  },
+  onPiRequest: (handler: (method: string, params: any) => Promise<any>) => {
+    const listener = async (_event: any, request: { id: string; method: string; params: any }) => {
+      try {
+        const result = await handler(request.method, request.params)
+        ipcRenderer.send('pi:response', { id: request.id, ok: true, result })
+      } catch (error: any) {
+        ipcRenderer.send('pi:response', {
+          id: request.id,
+          ok: false,
+          error: String(error?.message ?? error),
+        })
+      }
+    }
+    ipcRenderer.on('pi:request', listener)
+    return () => ipcRenderer.removeListener('pi:request', listener)
+  },
 }
 
 // Expose to renderer

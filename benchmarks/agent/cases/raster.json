@@ -1,0 +1,447 @@
+{
+  "schemaVersion": 1,
+  "group": "raster",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "raster-01",
+      "group": "raster",
+      "title": "get_raster_info reads DEM metadata via rasterio",
+      "turns": [
+        "用 get_raster_info 检查 fixtures/dem.tif 这个 DEM 栅格的基本信息"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_raster_info",
+              "arguments": {
+                "path": "fixtures/dem.tif"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "这是一幅 5x4 的 float32 单波段 DEM。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "get_raster_info",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "meta",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "containsAll": [
+            "\"width\": 5",
+            "\"height\": 4",
+            "\"band_count\": 1",
+            "\"crs\": \"EPSG:4326\"",
+            "\"driver\": \"GTiff\"",
+            "\"dtype\": \"float32\""
+          ]
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_raster",
+        "set_raster_style"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/dem.tif"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "raster-02",
+      "group": "raster",
+      "title": "NoData is excluded from band statistics; all-nodata band reports null",
+      "turns": [
+        "检查 fixtures/dem.tif 的 nodata 处理，再检查 fixtures/dem-all-nodata.tif"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_raster_info",
+              "arguments": {
+                "path": "fixtures/dem.tif"
+              }
+            },
+            {
+              "id": "c2",
+              "name": "get_raster_info",
+              "arguments": {
+                "path": "fixtures/dem-all-nodata.tif"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "nodata 已被排除，全 nodata 栅格统计为空。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "nodata",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"nodata\": -9999.0"
+        },
+        {
+          "id": "min",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"min\": 1.0"
+        },
+        {
+          "id": "max",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"max\": 20.0"
+        },
+        {
+          "id": "nullStats",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "which": "last",
+          "containsAll": [
+            "\"min\": null",
+            "\"max\": null",
+            "\"mean\": null"
+          ]
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_raster"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/dem.tif"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "raster-03",
+      "group": "raster",
+      "title": "Raster resolution and bbox are reported",
+      "turns": [
+        "读取 fixtures/dem.tif 的分辨率和范围"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_raster_info",
+              "arguments": {
+                "path": "fixtures/dem.tif"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "分辨率 0.01×0.01，范围为 116.3 到 116.35。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "res",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"resolution\": [0.01, 0.01]"
+        },
+        {
+          "id": "bbox",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"bbox\": [116.3, 39.96, 116.35, 40.0]"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_raster"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/dem.tif"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "raster-04",
+      "group": "raster",
+      "title": "Band statistics match the known pixel values excluding nodata",
+      "turns": [
+        "计算 fixtures/dem.tif 的波段统计（min, max, mean, p2, p98）"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "get_raster_info",
+              "arguments": {
+                "path": "fixtures/dem.tif"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "有效像元 min=1, max=20, mean≈10.368。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "min",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"min\": 1.0"
+        },
+        {
+          "id": "max",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"max\": 20.0"
+        },
+        {
+          "id": "mean",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"mean\": 10.368421052631579"
+        },
+        {
+          "id": "p2",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"p2\": 1.3599999999999999"
+        },
+        {
+          "id": "p98",
+          "kind": "toolResult",
+          "name": "get_raster_info",
+          "contains": "\"p98\": 19.64"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_raster"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/dem.tif"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "raster-05",
+      "group": "raster",
+      "title": "set_raster_style updates the DEM color ramp and opacity",
+      "turns": [
+        "把 DEM 栅格的色带改成 terrain，透明度设为 0.7"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "set_raster_style",
+              "arguments": {
+                "layer_id": "dem",
+                "ramp": "terrain",
+                "opacity": 0.7
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "DEM 色带已改为 terrain，透明度 0.7。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "ramp",
+          "kind": "store",
+          "path": "layer:dem.style.raster.ramp",
+          "value": "terrain"
+        },
+        {
+          "id": "opacity",
+          "kind": "store",
+          "path": "layer:dem.style.raster.opacity",
+          "value": 0.7
+        },
+        {
+          "id": "layerOpacity",
+          "kind": "store",
+          "path": "layer:dem.style.opacity",
+          "value": 0.7
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "set_raster_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "rpc",
+          "kind": "mapCallCount",
+          "method": "set_raster_style",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "mapErrors",
+          "kind": "mapErrorCount",
+          "value": 0
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "add_raster"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "mapCalls": [
+          {
+            "method": "bench.seedRawLayer",
+            "params": {
+              "layer": {
+                "id": "dem",
+                "name": "DEM",
+                "sourceType": "geotiff",
+                "visible": true,
+                "style": {
+                  "renderType": "raster",
+                  "color": "#000",
+                  "opacity": 1,
+                  "strokeColor": "#000",
+                  "strokeWidth": 0,
+                  "raster": {
+                    "ramp": "viridis",
+                    "band": 1,
+                    "opacity": 1
+                  }
+                },
+                "data": {
+                  "kind": "raster",
+                  "source": "tile-xyz",
+                  "tileUrl": "http://127.0.0.1:9/api/rasters/r1/tiles/{z}/{x}/{y}.png?rev=1",
+                  "bbox": {
+                    "minX": 116.3,
+                    "minY": 39.96,
+                    "maxX": 116.35,
+                    "maxY": 40.0
+                  },
+                  "width": 5,
+                  "height": 4,
+                  "bandCount": 1,
+                  "crs": "EPSG:4326",
+                  "rasterId": "r1",
+                  "rasterStyle": {
+                    "ramp": "viridis",
+                    "band": 1,
+                    "opacity": 1
+                  },
+                  "bandStats": [
+                    {
+                      "min": 1,
+                      "max": 20,
+                      "mean": 10.37
+                    }
+                  ]
+                },
+                "meta": {
+                  "fileName": "dem.tif",
+                  "extension": ".tif",
+                  "sourceType": "geotiff",
+                  "fileSize": 464
+                },
+                "addedAt": 1700000000000
+              }
+            }
+          }
+        ]
+      },
+      "fixture": "fixtures/dem.tif",
+      "stubs": {
+        "rasterStyle": true
+      }
+    }
+  ]
+}

@@ -7,6 +7,8 @@ import { registerFileHandlers } from './ipc/fileHandlers'
 import { registerSettingsHandlers, loadProjects } from './ipc/settingsHandlers'
 import { createMenu } from './menu'
 import { initLogger, getLogDir } from './logger'
+import { registerPiHandlers, type PiHostHandle } from './ipc/piHandlers'
+import type { RuntimeConfig } from './agent/protocol'
 
 /**
  * Read the saved theme from settings.json synchronously (before any window opens).
@@ -36,6 +38,37 @@ if (!gotTheLock) {
 let mainWindow: BrowserWindow | null = null
 let loadingWindow: BrowserWindow | null = null
 let pythonManager: PythonManager | null = null
+let piHost: PiHostHandle | null = null
+
+let quittingAfterMapSave = false
+const pendingMapSaves = new WeakMap<BrowserWindow, Promise<void>>()
+
+function saveWindowMapState(window: BrowserWindow): Promise<void> {
+  const existing = pendingMapSaves.get(window)
+  if (existing) return existing
+  const contents = window.webContents
+  const pending = new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timeout)
+      ipcMain.removeListener('project:map-state-saved', onSaved)
+      contents.removeListener('destroyed', finish)
+      resolve()
+    }
+    const onSaved = (event: Electron.IpcMainEvent) => {
+      if (event.sender === contents) finish()
+    }
+    const timeout = setTimeout(finish, 15_000)
+    ipcMain.on('project:map-state-saved', onSaved)
+    contents.once('destroyed', finish)
+    try {
+      contents.send('project:save-map-state')
+    } catch {
+      finish()
+    }
+  })
+  pendingMapSaves.set(window, pending)
+  return pending
+}
 
 // Resolve the app icon path for both dev and packaged mode
 function getAppIcon(): Electron.NativeImage {
@@ -173,10 +206,23 @@ function createWindow(): void {
     mainWindow.webContents.openDevTools({ mode: 'detach' })
   }
 
+  const window = mainWindow
+  let closingAfterMapSave = false
+  window.on('close', event => {
+    if (closingAfterMapSave || quittingAfterMapSave || !window.isVisible()) return
+    event.preventDefault()
+    void saveWindowMapState(window).then(() => {
+      closingAfterMapSave = true
+      if (!window.isDestroyed()) window.close()
+    })
+  })
+
   mainWindow.on('closed', () => {
     mainWindow = null
     // Detach so PythonManager doesn't keep a destroyed BrowserWindow alive.
     pythonManager?.setMainWindow(null)
+    // R06 round-2: reject pending renderer requests / cancel the active run.
+    try { piHost?.onWindowClosed() } catch { /* ignore */ }
   })
 }
 
@@ -197,6 +243,33 @@ function registerPythonIpcHandlers(): void {
 
   ipcMain.handle('python:get-ws-token', () => {
     return pythonManager?.getWsToken() ?? null
+  })
+}
+
+function readCurrentRuntimeConfig(): RuntimeConfig {
+  try {
+    const p = join(app.getPath('userData'), 'settings.json')
+    const raw = JSON.parse(readFileSync(p, 'utf-8'))
+    const m = raw?.model ?? {}
+    const protocol = String(m.protocol ?? m.provider ?? 'openai')
+    return {
+      protocol: protocol === 'anthropic' ? 'anthropic' : 'openai',
+      model: String(m.modelName ?? 'gpt-4o'),
+      base_url: String(m.baseURL ?? ''),
+      api_key: String(m.apiKey ?? ''),
+    }
+  } catch {
+    return { protocol: 'openai', model: 'gpt-4o', base_url: '', api_key: '' }
+  }
+}
+
+function initializePiHost(): void {
+  if (piHost) return
+  piHost = registerPiHandlers({
+    getWindow: () => mainWindow,
+    getPythonPort: () => pythonManager?.getPort() ?? null,
+    getPythonExecutorToken: () => pythonManager?.getExecutorToken() ?? null,
+    getConfig: readCurrentRuntimeConfig,
   })
 }
 
@@ -224,12 +297,18 @@ app.whenReady().then(async () => {
   const logDir = initLogger()
   console.log(`[main] App started. Log dir: ${logDir}`)
 
+  app.dock?.setIcon(getAppIcon())
+
   console.log('[loading] Step 1: createLoadingWindow');
   // ── Step 1: create and show loading window ───────────────────────────
   await createLoadingWindow()
 
   // Register IPC handlers
-  registerFileHandlers()
+  registerFileHandlers(() => {
+    const port = pythonManager?.getPort()
+    const token = pythonManager?.getExecutorToken()
+    return port && token ? { port, token } : null
+  })
   registerSettingsHandlers()
 
   // ── Windows title bar overlay theme ───────────────────────────
@@ -433,7 +512,7 @@ app.whenReady().then(async () => {
         if (showInstallProgress) {
           loadingWindow?.webContents.send('loading:install-progress', progress)
         }
-      }, app.getVersion()).finally(() => {
+      }, app.getVersion()).then(() => undefined).finally(() => {
         setupAttempt = null
       })
       return setupAttempt
@@ -478,6 +557,7 @@ app.whenReady().then(async () => {
   }
 
   await initializePythonBackend()
+  initializePiHost()
 
   console.log('[loading] Step 4: done');
   // ── Step 4: done ────────────────────────────────────────
@@ -538,6 +618,17 @@ app.on('window-all-closed', () => {
   }
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', event => {
+  if (!quittingAfterMapSave && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+    event.preventDefault()
+    void saveWindowMapState(mainWindow).then(() => {
+      quittingAfterMapSave = true
+      app.quit()
+    })
+    return
+  }
+  try {
+    void piHost?.stop()
+  } catch { /* ignore */ }
   pythonManager?.stop()
 })

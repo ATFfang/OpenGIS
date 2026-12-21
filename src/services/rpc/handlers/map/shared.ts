@@ -1,86 +1,8 @@
-import { bboxToTupleOrNull, computeBBox } from '../_map_util';
-import { useMapStore } from '@/stores/mapStore';
-import { hasVectorGeoJSON, makeHandledVectorData, normalizeMapColor, shouldHandleLayer, type GeoJSONFeature, type GeoJSONFeatureCollection, type GeometryType, type LayerStyle, type MapLayerDefinition, type ParsedVectorData } from '@/services/geo';
-import { parseCSV, parseGeoJSON } from '@/services/geo/parsers';
+import { bboxToTupleOrNull } from '../_map_util';
+import { hasVectorGeoJSON, normalizeMapColor, type GeoJSONFeature, type GeoJSONFeatureCollection, type GeometryType, type LayerStyle, type MapLayerDefinition, type ParsedVectorData } from '@/services/geo';
 
-export async function getFileInfo(
-  api: any,
-  filePath: string,
-): Promise<{ size?: number }> {
-  if (!api?.getFileInfo) return {}
-  try {
-    const result = await api.getFileInfo(filePath);
-    const size = result?.success && typeof result.info?.size === 'number'
-      ? result.info.size
-      : undefined;
-    return { size };
-  } catch {
-    return {};
-  }
-}
-
-export async function readTextFileForMapLayer(
-  api: any,
-  filePath: string,
-  sizeBytes?: number,
-): Promise<string> {
-  if (shouldHandleLayer(sizeBytes) && api?.readFileAsBuffer) {
-    const result = await api.readFileAsBuffer(filePath);
-    if (!result?.success || !result.buffer) {
-      throw new Error(result?.error || 'readFileAsBuffer returned no buffer');
-    }
-    return new TextDecoder('utf-8').decode(result.buffer);
-  }
-
-  const result = await api.readFile(filePath);
-  if (!result?.success || typeof result.content !== 'string') {
-    throw new Error(result?.error || 'readFile returned no content');
-  }
-  return result.content;
-}
-
-export async function ensureFullVectorLayer(
-  layer: MapLayerDefinition,
-): Promise<MapLayerDefinition> {
-  if (layer.data.kind !== 'vector') return layer;
-  if (!layer.data.sampled) return layer;
-  if (hasVectorGeoJSON(layer.data.dataHandle)) return layer;
-
-  const filePath = layer.meta?.filePath;
-  if (!filePath) return layer;
-  const ext = getExtensionLower(filePath);
-  if (!['.geojson', '.json', '.csv', '.tsv'].includes(ext)) return layer;
-
-  const api = (globalThis as any).window?.electronAPI;
-  if (!api?.readFile) return layer;
-
-  try {
-    const fileInfo = await getFileInfo(api, filePath);
-    const text = await readTextFileForMapLayer(api, filePath, fileInfo.size ?? layer.meta.fileSize);
-    const parsed = ext === '.csv' || ext === '.tsv'
-      ? parseCSV(text, layer.name)
-      : parseGeoJSON(text, layer.name);
-    const size = fileInfo.size ?? layer.meta.fileSize ?? byteLength(text);
-    const data = makeHandledVectorData(parsed, {
-      handleId: `vector:${layer.id}:restored:${Date.now()}`,
-      sizeBytes: size,
-    });
-    const restored: MapLayerDefinition = {
-      ...layer,
-      data,
-      meta: {
-        ...layer.meta,
-        fileSize: size,
-        filePath,
-      },
-    };
-    useMapStore.getState().addLayer(restored);
-    return restored;
-  } catch (err) {
-    console.warn('[mapHandlers] Failed to restore full vector data from file:', filePath, err);
-    return layer;
-  }
-}
+export { restoreMapVectorSource as ensureFullVectorLayer } from '@/stores/mapStore';
+export { basenameWithoutExt, getExtensionLower, getFileInfo, readTextFileForMapLayer } from '@/services/geo/vectorFileSource';
 
 export function byteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength;
@@ -210,20 +132,6 @@ function firstDefinedNumber(
   return null;
 }
 
-/** 从路径里拿小写扩展名（含点），没扩展名返回空串。 */
-export function getExtensionLower(filePath: string): string {
-  const base = filePath.split(/[\\/]/).pop() ?? '';
-  const i = base.lastIndexOf('.');
-  return i >= 0 ? base.slice(i).toLowerCase() : '';
-}
-
-/** 从路径里拿不带扩展名的文件名，作为默认 displayName。 */
-export function basenameWithoutExt(filePath: string): string {
-  const base = filePath.split(/[\\/]/).pop() ?? 'layer';
-  const i = base.lastIndexOf('.');
-  return i > 0 ? base.slice(0, i) : base;
-}
-
 /**
  * 给 list_layers / get_layer 用的精简表示。故意**不带 features**，
  * 只留 bbox/feature_count/fields 这些 LLM 决策需要的元信息。
@@ -246,6 +154,7 @@ export function summarizeLayer(layer: MapLayerDefinition) {
     fields: vector ? vector.fields.map((f) => ({ name: f.name, type: f.type })) : [],
     style: {
       render_type: style.renderType ?? null,
+      deck_aggregation: style.deckAggregation ?? null,
       color: style.color ?? null,
       opacity: style.opacity ?? null,
       stroke_color: style.strokeColor ?? null,
@@ -338,38 +247,4 @@ export function renderTypeFromStyleType(
   if (String(geometryType).includes('Line')) return 'line'
   if (String(geometryType).includes('Polygon')) return 'fill'
   return 'circle'
-}
-
-/**
- * feature 的 geometry bbox 和 query bbox 有交集即视为命中。
- * 只查 feature 的 bbox 而不做精确相交——对 LLM 决策足够。
- */
-export function featureIntersectsBBox(
-  feature: GeoJSONFeature,
-  queryBBox: [number, number, number, number],
-): boolean {
-  const fc: GeoJSONFeatureCollection = {
-    type: 'FeatureCollection',
-    features: [feature],
-  };
-  const b = computeBBox(fc);
-  const [qMinX, qMinY, qMaxX, qMaxY] = queryBBox;
-  return !(b.maxX < qMinX || b.minX > qMaxX || b.maxY < qMinY || b.minY > qMaxY);
-}
-
-/**
- * point 命中 feature 的 bbox 即视为命中 —— 对 Point feature 来说是等价的，
- * 对 Polygon 来说是近似；精确 point-in-polygon 留给 geo 分析 skill。
- */
-export function featureContainsPoint(
-  feature: GeoJSONFeature,
-  point: [number, number],
-): boolean {
-  const fc: GeoJSONFeatureCollection = {
-    type: 'FeatureCollection',
-    features: [feature],
-  };
-  const b = computeBBox(fc);
-  const [x, y] = point;
-  return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
 }

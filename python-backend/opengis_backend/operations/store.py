@@ -15,6 +15,16 @@ Operations are resolved from two scopes:
 from __future__ import annotations
 
 import json
+import hashlib
+import os
+import signal
+import time
+from threading import Event
+from importlib.metadata import PackageNotFoundError, version
+
+from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import SchemaError, best_match
+from packaging.requirements import InvalidRequirement, Requirement
 import re
 import shutil
 import subprocess
@@ -56,7 +66,12 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def _write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temp = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    try:
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -220,12 +235,60 @@ class OperationStore:
         include_code: bool = False,
         max_code_chars: int = 40000,
     ) -> dict[str, Any]:
-        return self._load_from_location(
-            self._operation_location(operation_id),
+        location = self._operation_location(operation_id)
+        operation = self._load_from_location(
+            location,
             include_readme=include_readme,
             include_code=include_code,
             max_code_chars=max_code_chars,
         )
+        operation["preference_fields"] = self._preference_fields(operation)
+        operation["user_preferences"] = self._load_preferences(location.operation_id, operation)
+        return operation
+
+    @staticmethod
+    def _preference_fields(operation: dict[str, Any]) -> dict[str, list[str]]:
+        schema, toolbox = operation["input_schema"], operation.get("toolbox")
+        if not isinstance(schema, dict) or not isinstance(toolbox, dict):
+            return {}
+        properties = schema.get("properties") or {}
+        keys = toolbox.get("preference_keys")
+        fields = {}
+        for key in keys if isinstance(keys, list) else []:
+            field = properties.get(key) if isinstance(key, str) else None
+            options = field.get("enum") if isinstance(field, dict) else None
+            if isinstance(options, list) and options and all(isinstance(option, str) for option in options):
+                fields[key] = options
+        return fields
+
+    def _preference_path(self, operation_id: str) -> Path:
+        return self.workspace / ".opengis" / "tool-preferences" / f"{operation_id}.json"
+
+    def _load_preferences(self, operation_id: str, operation: dict[str, Any]) -> dict[str, Any]:
+        try:
+            stored = _read_json(self._preference_path(operation_id))
+        except (FileNotFoundError, OperationError):
+            return {"choices": {}, "prompt": ""}
+        fields = self._preference_fields(operation)
+        choices = stored.get("choices")
+        prompt = stored.get("prompt")
+        return {
+            "choices": {key: value for key, value in choices.items() if value in fields.get(key, [])}
+            if isinstance(choices, dict) else {},
+            "prompt": prompt[:2000] if isinstance(prompt, str) else "",
+        }
+
+    def save_preferences(self, operation_id: str, choices: Any, prompt: Any) -> dict[str, Any]:
+        location = self._operation_location(operation_id)
+        operation = self._load_from_location(location, include_readme=False)
+        fields = self._preference_fields(operation)
+        if not isinstance(choices, dict) or any(value not in fields.get(key, []) for key, value in choices.items()):
+            raise OperationError("Invalid toolbox preference choices")
+        if not isinstance(prompt, str) or len(prompt) > 2000:
+            raise OperationError("Toolbox preference prompt must be text of up to 2000 characters")
+        preferences = {"choices": choices, "prompt": prompt.strip()}
+        _write_json(self._preference_path(location.operation_id), preferences)
+        return preferences
 
     def _load_from_location(
         self,
@@ -240,6 +303,9 @@ class OperationStore:
         meta = _read_json(meta_path)
         self._validate_meta(meta, op_dir)
         enriched = dict(meta)
+        if not location.read_only and meta.get("status") == "validated":
+            if (meta.get("provenance") or {}).get("validated_digest") != self._definition_digest(meta, op_dir):
+                enriched["status"] = "draft"
         enriched["scope"] = location.scope
         enriched["read_only"] = location.read_only
         enriched["source_root"] = str(location.root)
@@ -270,6 +336,7 @@ class OperationStore:
         provenance: Optional[dict[str, Any]] = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
+        self._check_definition(code, input_schema, output_schema)
         op_id = _slug(operation_id or name)
         op_dir = self.root / op_id
         if op_dir.exists() and not overwrite:
@@ -277,8 +344,11 @@ class OperationStore:
         op_dir.mkdir(parents=True, exist_ok=True)
         (op_dir / "main.py").write_text(code, encoding="utf-8")
         deps = [str(item).strip() for item in dependencies or [] if str(item).strip()]
+        requirements = op_dir / "requirements.txt"
         if deps:
-            (op_dir / "requirements.txt").write_text("\n".join(deps) + "\n", encoding="utf-8")
+            requirements.write_text("\n".join(deps) + "\n", encoding="utf-8")
+        elif overwrite:
+            requirements.unlink(missing_ok=True)
         readme = f"# {name or op_id}\n\n{description or 'Reusable OpenGIS operation.'}\n"
         (op_dir / "README.md").write_text(readme, encoding="utf-8")
         meta = self._default_meta(
@@ -288,7 +358,7 @@ class OperationStore:
             input_schema=input_schema or self._default_input_schema(),
             output_schema=output_schema or self._default_output_schema(),
             dependencies=deps,
-            status=status,
+            status="draft",
             provenance=provenance or {},
         )
         _write_json(op_dir / "operation.json", meta)
@@ -319,6 +389,22 @@ class OperationStore:
         meta = _read_json(meta_path)
         self._validate_meta(meta, op_dir)
 
+        if status == "validated":
+            raise OperationError("Run the current revision successfully before marking it validated")
+        entry = op_dir / str(meta["entry"])
+        self._check_definition(
+            code if code is not None else entry.read_text(encoding="utf-8"),
+            input_schema if input_schema is not None else meta["input_schema"],
+            output_schema if output_schema is not None else meta["output_schema"],
+            check_code=code is not None,
+        )
+        if any(value is not None for value in (code, input_schema, output_schema, dependencies)):
+            meta["status"] = "draft"
+            provenance = dict(meta.get("provenance") or {})
+            for key in ("validated_digest", "last_success_run"):
+                provenance.pop(key, None)
+            meta["provenance"] = provenance
+
         if code is not None:
             entry = op_dir / str(meta.get("entry") or "main.py")
             entry.write_text(str(code), encoding="utf-8")
@@ -342,8 +428,8 @@ class OperationStore:
                 requirements.unlink()
         if readme is not None:
             (op_dir / "README.md").write_text(str(readme), encoding="utf-8")
-        if status is not None:
-            meta["status"] = str(status)
+        if status in ("draft", "failed"):
+            meta["status"] = status
 
         meta["revision"] = int(meta.get("revision") or 0) + 1
         meta["updated_at"] = _now()
@@ -422,7 +508,7 @@ class OperationStore:
             "copied_at": _now(),
         })
         meta["provenance"] = provenance
-        meta["status"] = str(status or "draft")
+        meta["status"] = "draft"
         meta["revision"] = int(meta.get("revision") or 0) + 1
         meta["updated_at"] = _now()
         _write_json(meta_path, meta)
@@ -434,11 +520,14 @@ class OperationStore:
         params: dict[str, Any],
         *,
         timeout_seconds: int = 600,
+        cancel_event: Event | None = None,
     ) -> dict[str, Any]:
         location = self._operation_location(operation_id)
         meta = self._load_from_location(location, include_readme=False, include_code=False)
         op_dir = location.directory
         entry = op_dir / str(meta.get("entry") or "main.py")
+        if isinstance(params, dict):
+            params = {**self._load_preferences(location.operation_id, meta)["choices"], **params}
         validation = self.validate_contract(operation_id, params=params)
         if not validation["ok"]:
             errors = "; ".join(str(item.get("message") or item) for item in validation["errors"])
@@ -452,27 +541,39 @@ class OperationStore:
         stderr_path = run_dir / "stderr.log"
         _write_json(input_path, {"workspace": str(self.workspace), "operation_id": meta["id"], "params": params})
 
+        entry_source = entry.read_bytes()
+        digest = self._definition_digest(meta, op_dir, source=entry_source)
+        snapshot = run_dir / entry.name
+        snapshot.write_bytes(entry_source)
+        stdout_path.touch()
+        stderr_path.touch()
         started = _now()
-        proc = subprocess.run(
-            [sys.executable, str(entry), "--input", str(input_path), "--output", str(output_path)],
-            cwd=str(op_dir),
-            text=True,
-            capture_output=True,
-            timeout=max(1, int(timeout_seconds or 600)),
-        )
-        stdout_path.write_text(proc.stdout or "", encoding="utf-8")
-        stderr_path.write_text(proc.stderr or "", encoding="utf-8")
-        finished = _now()
-
         output: dict[str, Any] = {}
-        if output_path.exists():
+        error = ""
+        returncode = None
+        try:
+            self._check_dependencies(meta)
+            returncode = self._run_process(snapshot, op_dir, input_path, output_path, stdout_path, stderr_path,
+                                           timeout_seconds, cancel_event)
+            if not output_path.is_file():
+                tail = self._log_tail(stderr_path)
+                raise OperationError(tail or "Operation did not write output.json")
             output = _read_json(output_path)
-        success = proc.returncode == 0 and bool(output.get("success", True))
+            if returncode != 0 or output.get("success") is not True:
+                raise OperationError(str(output.get("error") or self._log_tail(stderr_path) or "Operation reported failure"))
+            self._check_instance(meta["output_schema"], output, "Output")
+            self._check_outputs(output)
+        except (OperationError, OSError, ValueError) as exc:
+            error = str(exc) or type(exc).__name__
+        finished = _now()
+        success = not error
         run_record = {
             "run_id": run_id,
             "operation_id": meta["id"],
             "status": "success" if success else "failed",
-            "returncode": proc.returncode,
+            "returncode": returncode,
+            "error": error or None,
+            "definition_digest": digest,
             "started_at": started,
             "finished_at": finished,
             "scope": location.scope,
@@ -486,10 +587,137 @@ class OperationStore:
         self._record_run(location, run_record)
         if not success:
             raise OperationError(
-                f"operation '{meta['id']}' failed with return code {proc.returncode}: "
-                f"{(proc.stderr or output.get('error') or '').strip()[:1000]}"
+                f"operation '{meta['id']}' failed ({run_record['run_id']}): {error[:1000]}"
             )
         return run_record
+
+    @staticmethod
+    def _log_tail(path: Path) -> str:
+        with path.open("rb") as log:
+            log.seek(max(0, path.stat().st_size - 2000))
+            return log.read().decode("utf-8", errors="replace").strip()
+
+    def _run_process(self, entry: Path, operation_dir: Path, input_path: Path, output_path: Path,
+                     stdout_path: Path, stderr_path: Path, timeout: int,
+                     cancel_event: Event | None) -> int:
+        env = {key: value for key, value in os.environ.items() if key in {
+            "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
+            "LANG", "LC_ALL", "GDAL_DATA", "PROJ_DATA", "PROJ_LIB",
+        }}
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONPATH"] = os.pathsep.join((str(operation_dir), str(Path(__file__).resolve().parents[2])))
+        deadline = time.monotonic() + max(1, int(timeout or 600))
+        with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
+            if cancel_event and cancel_event.is_set():
+                raise OperationError("Operation cancelled")
+            proc = subprocess.Popen(
+                [sys.executable, str(entry), "--input", str(input_path), "--output", str(output_path)],
+                cwd=operation_dir, env=env, stdin=subprocess.DEVNULL,
+                stdout=stdout, stderr=stderr, start_new_session=os.name != "nt",
+            )
+            try:
+                while True:
+                    if cancel_event and cancel_event.is_set():
+                        raise OperationError("Operation cancelled")
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise OperationError(f"Operation timed out after {timeout} seconds")
+                    try:
+                        return proc.wait(timeout=min(0.15, remaining))
+                    except subprocess.TimeoutExpired:
+                        continue
+            finally:
+                if proc.poll() is None:
+                    try:
+                        if os.name == "nt":
+                            proc.kill()
+                        else:
+                            os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    proc.wait()
+
+    @staticmethod
+    def _definition_digest(meta: dict[str, Any], directory: Path, *, source: bytes | None = None) -> str:
+        settings = {key: meta.get(key) for key in ("entry", "runtime", "input_schema", "output_schema")}
+        digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
+        digest.update(source if source is not None else (directory / str(meta["entry"])).read_bytes())
+        return digest.hexdigest()
+
+    @staticmethod
+    def _check_dependencies(meta: dict[str, Any]) -> None:
+        for declaration in (meta.get("runtime") or {}).get("dependencies", []):
+            try:
+                requirement = Requirement(declaration)
+                if requirement.marker and not requirement.marker.evaluate():
+                    continue
+                installed = version(requirement.name)
+                if requirement.url or not requirement.specifier.contains(installed, prereleases=True):
+                    raise OperationError(f"Installed {requirement.name} {installed} does not satisfy {declaration}")
+            except PackageNotFoundError as exc:
+                raise OperationError(f"Missing dependency in OpenGIS Python: {declaration}") from exc
+            except InvalidRequirement as exc:
+                raise OperationError(f"Invalid dependency declaration: {declaration}") from exc
+
+    def _check_outputs(self, output: dict[str, Any]) -> None:
+        paths = list(output.get("output_files") or [])
+        paths.extend(output[key] for key in ("output_path", "raster_path", "contours_path", "polygons_path")
+                     if output.get(key))
+        for key in ("artifacts", "layers"):
+            for item in output.get(key) or []:
+                value = item.get("path") if isinstance(item, dict) else item
+                if isinstance(value, str):
+                    paths.append(value)
+        for value in paths:
+            if not isinstance(value, str) or not (self.workspace / value).exists():
+                raise OperationError(f"Output path was not written: {value}")
+
+    def _check_instance(self, schema: dict[str, Any], value: Any, label: str) -> None:
+        checker = FormatChecker()
+
+        @checker.checks("workspace-file")
+        def file_exists(path: Any) -> bool:
+            return not isinstance(path, str) or (self.workspace / path).is_file()
+
+        @checker.checks("vector-file")
+        def vector_exists(path: Any) -> bool:
+            if not isinstance(path, str):
+                return True
+            import fiona
+            try:
+                with fiona.open(self.workspace / path) as source:
+                    return bool(source.schema)
+            except (OSError, ValueError, fiona.errors.FionaError):
+                return False
+
+        @checker.checks("raster-file")
+        def raster_exists(path: Any) -> bool:
+            if not isinstance(path, str):
+                return True
+            import rasterio
+            try:
+                with rasterio.open(self.workspace / path) as source:
+                    return source.count > 0
+            except (OSError, ValueError, rasterio.errors.RasterioError):
+                return False
+
+        error = best_match(Draft202012Validator(schema, format_checker=checker).iter_errors(value))
+        if error:
+            raise OperationError(f"{label} {error.json_path}: {error.message}")
+
+    @staticmethod
+    def _check_definition(code: str, *schemas: dict[str, Any] | None, check_code: bool = True) -> None:
+        if check_code:
+            contract = _inspect_operation_code(code)
+            if contract["syntax_error"] or not {"--input", "--output"}.issubset(contract["protocol_flags"]):
+                raise OperationError("Adapt the script to the --input/--output JSON protocol before saving it: "
+                                     + (contract["syntax_error"] or "missing CLI arguments"))
+        for schema in schemas:
+            if schema is not None:
+                try:
+                    Draft202012Validator.check_schema(schema)
+                except SchemaError as exc:
+                    raise OperationError(f"Invalid JSON Schema: {exc.message}") from exc
 
     def validate_contract(
         self,
@@ -506,6 +734,8 @@ class OperationStore:
         """
         location = self._operation_location(operation_id)
         meta = self._load_from_location(location, include_readme=False, include_code=False)
+        if isinstance(params, dict):
+            params = {**self._load_preferences(location.operation_id, meta)["choices"], **params}
         op_dir = location.directory
         entry = op_dir / str(meta.get("entry") or "main.py")
         code = entry.read_text(encoding="utf-8", errors="replace")
@@ -582,6 +812,13 @@ class OperationStore:
                 "message": str(code_contract["syntax_error"]),
             })
 
+        try:
+            self._check_definition(code, input_schema, meta["output_schema"], check_code=False)
+            if isinstance(params, dict):
+                self._check_instance(input_schema, params, "Input")
+        except OperationError as exc:
+            errors.append({"code": "invalid_schema_or_value", "message": str(exc)})
+
         return {
             "success": True,
             "ok": not errors,
@@ -607,12 +844,16 @@ class OperationStore:
         op_dir = location.directory
         meta_path = op_dir / "operation.json"
         meta = _read_json(meta_path)
+        if run_record["definition_digest"] != self._definition_digest(meta, op_dir):
+            return
         provenance = dict(meta.get("provenance") or {})
         provenance["last_run"] = run_record["run_id"]
         if run_record["status"] == "success":
             provenance["last_success_run"] = run_record["run_id"]
-            if meta.get("status") == "draft":
-                meta["status"] = "validated"
+            provenance["validated_digest"] = run_record["definition_digest"]
+            meta["status"] = "validated"
+        elif provenance.get("validated_digest") != run_record["definition_digest"]:
+            meta["status"] = "failed"
         meta["provenance"] = provenance
         meta["updated_at"] = _now()
         _write_json(meta_path, meta)
@@ -669,6 +910,7 @@ class OperationStore:
             "version": meta.get("version"),
             "status": meta.get("status"),
             "scope": meta.get("scope") or "workspace",
+            "toolbox": meta.get("toolbox"),
             "read_only": bool(meta.get("read_only")),
             "description": meta.get("description"),
             "entry": meta.get("entry"),
@@ -684,7 +926,7 @@ class OperationStore:
             if key not in meta:
                 raise OperationError(f"operation.json missing required key '{key}' in {op_dir}")
         entry = op_dir / str(meta.get("entry"))
-        if not entry.exists() or not entry.is_file():
+        if not entry.resolve().is_relative_to(op_dir.resolve()) or not entry.is_file():
             raise OperationError(f"operation entry not found: {entry}")
 
     def _validate_params(self, schema: dict[str, Any], params: dict[str, Any]) -> None:

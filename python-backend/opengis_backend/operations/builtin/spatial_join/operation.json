@@ -1,0 +1,102 @@
+{
+  "id": "spatial_join",
+  "name": "空间连接",
+  "version": "1.0.0",
+  "revision": 1,
+  "schema_version": "1.0",
+  "status": "validated",
+  "description": "按空间关系连接属性，每条匹配关系形成一个输出要素。",
+  "entry": "main.py",
+  "toolbox": {
+    "category": "spatial",
+    "subcategory": "join",
+    "preference_keys": [
+      "predicate"
+    ]
+  },
+  "runtime": {
+    "language": "python",
+    "python": ">=3.11",
+    "dependencies": [
+      "geopandas>=0.14",
+      "shapely>=2.0",
+      "pyproj>=3.6",
+      "rasterio>=1.3",
+      "numpy",
+      "pandas"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_path": {
+        "description": "项目内输入数据文件",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "other_path": {
+        "description": "项目内第二输入图层或栅格",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "predicate": {
+        "description": "predicate",
+        "type": "string",
+        "enum": [
+          "intersects",
+          "within",
+          "contains",
+          "touches",
+          "overlaps",
+          "covers",
+          "covered_by"
+        ]
+      },
+      "join_fields": {
+        "description": "join_fields",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 0
+      },
+      "keep_unmatched": {
+        "description": "keep_unmatched",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "input_path",
+      "other_path"
+    ],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "success",
+      "output_path",
+      "output_kind"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "output_path": {
+        "type": "string"
+      },
+      "output_kind": {
+        "type": "string",
+        "enum": [
+          "raster",
+          "vector",
+          "table"
+        ]
+      }
+    }
+  },
+  "provenance": {
+    "reference": "https://pro.arcgis.com/en/pro-app/latest/tool-reference/analysis/spatial-join.htm"
+  }
+}

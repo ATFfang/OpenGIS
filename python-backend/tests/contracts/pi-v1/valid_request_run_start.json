@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "kind": "request",
+  "method": "run.start",
+  "requestId": "req_1",
+  "seq": 1,
+  "workspaceId": "ws_1",
+  "conversationId": "conv_1",
+  "runId": "run_1",
+  "generation": 1,
+  "payload": {
+    "config": {
+      "protocol": "openai",
+      "model": "m",
+      "base_url": "http://127.0.0.1:1/v1",
+      "api_key": "k"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [],
+    "packs": [
+      "map"
+    ],
+    "limits": {},
+    "revision": 0,
+    "reset": true,
+    "modelFingerprint": "fp",
+    "policyRevision": "p1",
+    "workspaceId": "ws_1",
+    "conversationId": "conv_1",
+    "sessionKey": "k1",
+    "options": {},
+    "summary": ""
+  }
+}

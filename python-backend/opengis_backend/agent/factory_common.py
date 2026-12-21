@@ -1,8 +1,10 @@
-"""Shared construction helpers for agent and workflow factories."""
+"""Shared construction helpers for Pi tool execution."""
 
 from __future__ import annotations
 
+import inspect
 import logging
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -10,13 +12,17 @@ from typing import Any, Callable
 from opengis_backend.agent.context.context_projector import ContextProjector
 from opengis_backend.agent.context.request_budget import RequestBudgetManager
 from opengis_backend.agent.execution.executor_factory import build_subprocess_executor
-from opengis_backend.agent.execution.tool_capabilities import format_capability_manifest
+from opengis_backend.agent.execution.session_pool import build_pooled_executor
 from opengis_backend.agent.execution.tool_output import ToolOutputRuntime
 from opengis_backend.agent.execution.tool_runtime import ToolRuntime, build_tool_schemas
+from opengis_backend.agent.execution.tool_semantics import (
+    CONSOLIDATED_REPLACED,
+    CONSOLIDATED_TOOLS,
+    consolidated_tools_enabled,
+)
 from opengis_backend.agent.governance.permission import PermissionRuntime
 from opengis_backend.agent.governance.profile import AgentProfile
-from opengis_backend.agent.llm import LLMConfig, build_llm_caller
-from opengis_backend.agent.prompts import OPENGIS_SYSTEM_PROMPT, build_tool_catalog_summary
+from opengis_backend.agent.prompts import OPENGIS_SYSTEM_PROMPT
 from opengis_backend.agent.telemetry.event_log import MessagePart
 from opengis_backend.agent.tools import build_tool_callables, filter_agent_tools
 from opengis_backend.skills.discovery import UserSkillDiscovery, format_available_skills
@@ -27,58 +33,26 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class LoopRuntimeBundle:
-    registered_tools: list[Any]
-    tool_callables: dict[str, Callable[..., Any]]
+class PiToolHost:
     tool_schemas: list[dict[str, Any]]
-    llm_call: Callable[..., Any]
     executor: Any
-    executor_call: Callable[[str], Any]
     tool_runtime: ToolRuntime
     system_prompt: str
-    # Task-relevant project memory for the CURRENT user message. Deliberately
-    # kept OUT of ``system_prompt`` (the cacheable stable prefix): memory is
-    # keyed on the live user message and changes every run, so the loops inject
-    # it into the DYNAMIC TAIL (after conversation history) instead.
     project_memory: str = ""
 
 
-def compose_system_prompt(
-    registered_tools: list[Any],
-    ctx: ToolContext,
-    *,
-    include_workspace_write_note: bool,
-) -> str:
-    """Build the STABLE system prefix.
-
-    Everything appended here must be byte-stable across turns and across runs
-    of the same workspace/profile so the provider can cache the prefix. Only
-    static content belongs here: the base template, the domain capability
-    manifest, the workspace path, and the workspace-write note. Per-run dynamic
-    content (project memory) is projected separately by
-    :func:`project_run_memory` and placed in the dynamic tail by the loops.
-    """
+def compose_system_prompt(ctx: ToolContext) -> str:
+    """Project task-specific memory separately from the workspace prompt."""
     workspace = (getattr(ctx, "meta", None) or {}).get("workspace_path")
     user_skills = UserSkillDiscovery(workspace_path=workspace).list()
     prompt = OPENGIS_SYSTEM_PROMPT.format(
-        tool_signatures=build_tool_catalog_summary(registered_tools),
         available_skills=format_available_skills(user_skills),
     )
-    # Stable capability manifest: domain-level "what this platform can do".
-    # Deterministic from the profile tool set, so it rides the cache prefix and
-    # keeps the model from denying a supported capability.
-    manifest = format_capability_manifest([rs.schema.name for rs in registered_tools])
-    if manifest:
-        prompt += "\n" + manifest + "\n"
-    feature_flags = (getattr(ctx, "meta", None) or {}).get("feature_flags")
-    allow_3d = isinstance(feature_flags, dict) and bool(feature_flags.get("enable_3d"))
-    if not allow_3d:
-        prompt += (
-            "\n## Disabled Capability\n"
-            "3D viewpoint, camera pitch/bearing, and extrusion tools are disabled "
-            "for this run. Do not attempt to call or emulate them. Use the normal "
-            "2D map tools unless the 3D feature is explicitly enabled in Settings.\n"
-        )
+    options = (ctx.meta or {}).get("agent_options", {})
+    if "auto_render" in options:
+        prompt += ("\nDisplay new spatial analysis outputs on the map unless the user declines.\n"
+                   if options["auto_render"] else
+                   "\nOnly display analysis outputs when the user asks to show or load them.\n")
     if not workspace:
         return prompt
 
@@ -87,12 +61,7 @@ def compose_system_prompt(
         f"Your current working directory is: {workspace}\n"
         "All relative paths in your code resolve against it.\n"
     )
-    if include_workspace_write_note:
-        prompt += (
-            "You may write to / read from any file under this directory. Writes\n"
-            "are snapshotted by git so the user can revert any run.\n"
-        )
-    return prompt
+    return prompt + "Respect the current permission policy for workspace writes.\n"
 
 
 def project_run_memory(ctx: ToolContext) -> str:
@@ -121,29 +90,40 @@ def project_run_memory(ctx: ToolContext) -> str:
     return ""
 
 
-def build_loop_runtime_bundle(
+def build_pi_tool_host(
     *,
     tools: ToolRegistry,
-    llm_config: LLMConfig,
     ctx: ToolContext,
     profile: AgentProfile,
     progress_callback: Callable[[str, str], None] | None,
     execution_output_callback: Callable[[str], None] | None,
     risky_op_listener: Callable[[dict], None] | None,
     tool_groups: list[str] | None = None,
-    include_workspace_write_note: bool = True,
-) -> LoopRuntimeBundle:
+) -> PiToolHost:
     registered = tools.list_registered()
     effective_groups = tool_groups if tool_groups is not None else profile.tool_groups
     if effective_groups is not None:
-        registered = [s for s in registered if s.schema.group in effective_groups]
-    feature_flags = (getattr(ctx, "meta", None) or {}).get("feature_flags")
-    allow_3d = isinstance(feature_flags, dict) and bool(feature_flags.get("enable_3d"))
-    registered = filter_agent_tools(registered, allow_3d=allow_3d)
+        allowed = set(effective_groups)
+        if profile.tool_groups is not None:
+            allowed.intersection_update(profile.tool_groups)
+        registered = [s for s in registered if s.schema.group in allowed]
+    registered = filter_agent_tools(registered, allow_3d=True)
 
-    tool_callables = build_tool_callables(registered, ctx_provider=lambda: ctx)
-    tool_schemas = build_tool_schemas(registered)
-    llm_call = build_llm_caller(llm_config)
+    # T5: consolidated entries replace their canonical tools in the provider
+    # schema. Old names stay callable from Python scripts and historical calls.
+    profile_registered = list(registered)
+    exposed_registered = profile_registered
+    if consolidated_tools_enabled():
+        exposed_registered = [
+            s for s in profile_registered if s.schema.name not in CONSOLIDATED_REPLACED
+        ]
+    else:
+        exposed_registered = [
+            s for s in profile_registered if s.schema.name not in CONSOLIDATED_TOOLS
+        ]
+    tool_callables = build_tool_callables(profile_registered, ctx_provider=lambda: ctx)
+    tool_schemas = build_tool_schemas(exposed_registered)
+    validation_schemas = build_tool_schemas(profile_registered)
 
     def _plot_saved_listener(msg: dict) -> None:
         run_id = (getattr(ctx, "meta", None) or {}).get("run_id")
@@ -170,17 +150,6 @@ def build_loop_runtime_bundle(
         except Exception as exc:
             logger.warning("plot_saved_listener notify failed: %s", exc)
 
-    executor = build_subprocess_executor(
-        ctx,
-        stdout_listener=execution_output_callback,
-        risky_op_listener=risky_op_listener,
-        plot_saved_listener=_plot_saved_listener,
-    )
-    executor.send_tools(tool_callables)
-
-    def _executor_call(code: str):
-        return executor(code)
-
     approval_callback = (getattr(ctx, "meta", None) or {}).get("_approval_callback")
     permission_runtime = PermissionRuntime.from_profile(
         profile,
@@ -189,13 +158,46 @@ def build_loop_runtime_bundle(
     if callable(approval_callback):
         permission_runtime.approval_callback = approval_callback
 
+    exec_timeout = (ctx.meta or {}).get("agent_options", {}).get("code_timeout", 600)
+    workspace_path = (getattr(ctx, "meta", None) or {}).get("workspace_path")
+
+    def _bind_executor(ex):
+        # Rebind per-run state: a pooled child survives across turns, the
+        # callbacks / timeout / tools must belong to the run that leased it.
+        ex.configure_run(
+            stdout_listener=execution_output_callback,
+            risky_op_listener=risky_op_listener,
+            plot_saved_listener=_plot_saved_listener,
+            exec_timeout=exec_timeout,
+            working_dir=str(workspace_path) if workspace_path else None,
+        )
+
+    executor = build_pooled_executor(
+        ctx=ctx,
+        executor_kwargs={
+            "ctx": ctx,
+            "exec_timeout": exec_timeout,
+            "stdout_listener": execution_output_callback,
+            "risky_op_listener": risky_op_listener,
+            "plot_saved_listener": _plot_saved_listener,
+        },
+        build=build_subprocess_executor,
+        bind=_bind_executor,
+        permission_runtime=permission_runtime,
+        profile=profile,
+        python_executable=sys.executable,
+    )
+
     tool_runtime = ToolRuntime(
         tool_schemas=tool_schemas,
+        validation_schemas=validation_schemas,
         tool_callables=tool_callables,
-        executor_call=_executor_call,
+        executor_call=executor,
         permission_runtime=permission_runtime,
+        map_request=ctx.meta.get("_map_request") if ctx.meta else None,
         output_runtime=ToolOutputRuntime(
             workspace_path=(getattr(ctx, "meta", None) or {}).get("workspace_path"),
+            conversation_id=getattr(ctx, "conversation_id", None),
         ),
         progress_callback=progress_callback,
         execution_output_callback=execution_output_callback,
@@ -203,18 +205,30 @@ def build_loop_runtime_bundle(
         workspace_path=(getattr(ctx, "meta", None) or {}).get("workspace_path"),
     )
 
-    return LoopRuntimeBundle(
-        registered_tools=registered,
-        tool_callables=tool_callables,
+    # Existing scripts may call tools by name. Preserve their native results
+    # without allowing a script to skip the profile's ASK/DENY decisions.
+    def guarded_tool(record):
+        name = record.schema.name
+        call = tool_callables[name]
+        signature = inspect.signature(record.raw_function)
+
+        def invoke(*args, **kwargs):
+            bound = signature.bind(*((ctx, *args) if record.needs_context else args), **kwargs)
+            arguments = dict(bound.arguments)
+            if record.needs_context:
+                arguments.pop(next(iter(signature.parameters)))
+            decision = permission_runtime.evaluate(name, arguments)
+            if permission_runtime.policy.enforce and not decision.allowed:
+                raise PermissionError(decision.reason or decision.action.value)
+            return call(*args, **kwargs)
+
+        return invoke
+
+    executor.send_tools({record.schema.name: guarded_tool(record) for record in profile_registered})
+    return PiToolHost(
         tool_schemas=tool_schemas,
-        llm_call=llm_call,
         executor=executor,
-        executor_call=_executor_call,
         tool_runtime=tool_runtime,
-        system_prompt=compose_system_prompt(
-            registered,
-            ctx,
-            include_workspace_write_note=include_workspace_write_note,
-        ),
+        system_prompt=compose_system_prompt(ctx),
         project_memory=project_run_memory(ctx),
     )

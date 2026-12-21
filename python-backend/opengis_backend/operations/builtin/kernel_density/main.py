@@ -505,6 +505,8 @@ def run_kernel_density(workspace, params):
                 if poly_features:
                     write_geojson(poly_features, polygons_path, src_crs="EPSG:3857", dst_crs=target_crs)
                     output_files.append(polygons_path)
+                else:
+                    polygons_path = None
             except Exception as e:
                 polygons_path = None
         
@@ -517,6 +519,8 @@ def run_kernel_density(workspace, params):
                 if contour_features:
                     write_geojson(contour_features, contours_path, src_crs="EPSG:3857", dst_crs=target_crs)
                     output_files.append(contours_path)
+                else:
+                    contours_path = None
             except Exception as e:
                 contours_path = None
         

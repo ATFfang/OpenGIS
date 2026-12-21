@@ -1,10 +1,11 @@
+import { CloseButton } from '@/components/CloseButton'
 import { memo, useState, useEffect, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { Copy, Check, X, Download } from 'lucide-react'
+import { Copy, Check, Download } from 'lucide-react'
 import { useChatCodeTheme } from './useChatCodeTheme'
 import { pathToImageUrl, releaseImageUrl } from '@/services/rpc/handlers/_image_url'
 import 'katex/dist/katex.min.css'
@@ -314,12 +315,11 @@ const MarkdownBlock = memo(({ markdown, showCursor, baseDir, resolveImageSrc }: 
               >
                 <Download className="w-4 h-4" />
               </a>
-              <button
+              <CloseButton
                 onClick={() => setLightboxSrc(null)}
-                className="w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
+                size="large"
+                tone="inverse"
+              />
             </div>
           </div>
         </div>

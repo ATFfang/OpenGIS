@@ -206,6 +206,8 @@ def main():
     
     # ── 参数设置 ──
     output_dir = params.get('output_dir') or os.path.dirname(input_path)
+    if not os.path.isabs(output_dir):
+        output_dir = os.path.join(workspace, output_dir)
     method = params.get('method', 'dbscan').lower()
     prefix = params.get('prefix', '')
     suffix = params.get('suffix', '')

@@ -1,5 +1,6 @@
+import { CloseButton } from '@/components/CloseButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, ChevronDown, ChevronRight, Database, Loader2, Move, Table, X } from 'lucide-react'
+import { BarChart3, ChevronDown, ChevronRight, Database, Loader2, Move, Table } from 'lucide-react'
 import appIconImg from '../../../resources/icons/app-icon.png'
 import { useMapStore } from '@/stores/mapStore'
 import { useAssetStore } from '@/stores/assetStore'
@@ -225,13 +226,10 @@ export function DataPivotPanel() {
               Agent
             </button>
           </div>
-          <button
+          <CloseButton
             onClick={close}
             data-pivot-control
-            className="w-7 h-7 rounded flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-hover"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          />
         </div>
 
         {loading ? (

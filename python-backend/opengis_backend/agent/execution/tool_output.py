@@ -38,10 +38,12 @@ class ToolOutputRuntime:
         self,
         *,
         workspace_path: str | None = None,
+        conversation_id: str | None = None,
         max_lines: int = DEFAULT_MAX_OUTPUT_LINES,
         max_bytes: int = DEFAULT_MAX_OUTPUT_BYTES,
     ) -> None:
         self.workspace_path = workspace_path
+        self.conversation_id = conversation_id
         self.max_lines = max(1, int(max_lines))
         self.max_bytes = max(1024, int(max_bytes))
 
@@ -69,11 +71,18 @@ class ToolOutputRuntime:
         if byte_count <= self.max_bytes and line_count <= self.max_lines:
             return BoundedToolOutput(content=text, metadata=base_metadata)
 
-        retained_path = self._write_full_output(tool_name, text)
+        retained_path, artifact_id = self._write_full_output(tool_name, text)
         preview = compress_observation(
             tool_name=tool_name,
             content=text,
-            metadata={"retained_output_path": str(retained_path)} if retained_path is not None else {},
+            metadata=(
+                {
+                    "retained_output_path": str(retained_path),
+                    **({"artifact_id": artifact_id} if artifact_id else {}),
+                }
+                if retained_path is not None
+                else {}
+            ),
             max_chars=self.max_bytes,
         )
         if len(preview.encode("utf-8")) > self.max_bytes:
@@ -81,11 +90,12 @@ class ToolOutputRuntime:
         preview_bytes = len(preview.encode("utf-8"))
         preview_lines = self._line_count(preview)
         retained_hint = str(retained_path) if retained_path is not None else "unavailable"
+        artifact_hint = f" Artifact ID: {artifact_id}." if artifact_id else ""
         notice = (
             "\n\n[OpenGIS: tool output truncated. "
             f"Original: {byte_count} bytes, {line_count} lines. "
             f"Preview: {preview_bytes} bytes, {preview_lines} lines. "
-            f"Full output: {retained_hint}]"
+            f"Full output: {retained_hint}.{artifact_hint}]"
         )
         metadata = {
             **base_metadata,
@@ -95,13 +105,15 @@ class ToolOutputRuntime:
         }
         if retained_path is not None:
             metadata["retained_output_path"] = str(retained_path)
+        if artifact_id:
+            metadata["artifact_id"] = artifact_id
         return BoundedToolOutput(
             content=preview.rstrip() + notice,
             truncated=True,
             metadata=metadata,
         )
 
-    def _write_full_output(self, tool_name: str, content: str) -> Path | None:
+    def _write_full_output(self, tool_name: str, content: str) -> tuple[Path | None, str | None]:
         safe_tool = re.sub(r"[^A-Za-z0-9_.-]+", "_", tool_name).strip("_") or "tool"
         path = self.storage_dir / f"{safe_tool}-{uuid.uuid4().hex}.txt"
         try:
@@ -109,8 +121,28 @@ class ToolOutputRuntime:
             path.write_text(content, encoding="utf-8")
         except Exception:
             logger.warning("failed to retain full tool output at %s", path, exc_info=True)
-            return None
-        return path
+            return None, None
+        artifact_id = "a_" + uuid.uuid4().hex[:16]
+        if self.workspace_path:
+            try:
+                from opengis_backend.agent.telemetry.artifacts import ArtifactIndex, ArtifactRef
+
+                ref = ArtifactRef(
+                    id=artifact_id,
+                    kind="tool_output",
+                    path=str(path),
+                    title=f"{tool_name} full output",
+                    metadata={
+                        "tool_name": tool_name,
+                        "tool_output": True,
+                        **({"conversation_id": self.conversation_id} if self.conversation_id else {}),
+                    },
+                )
+                ArtifactIndex(self.workspace_path).append(ref)
+            except Exception:
+                logger.debug("artifact registration failed", exc_info=True)
+                artifact_id = None
+        return path, artifact_id
 
     def _preview(self, content: str) -> str:
         by_lines = "".join(content.splitlines(keepends=True)[: self.max_lines])

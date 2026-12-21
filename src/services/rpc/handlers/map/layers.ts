@@ -1,16 +1,21 @@
+import { useAssetStore } from '@/stores/assetStore';
+import { selectPointRenderer } from '@/features/map/renderers/selectPointRenderer';
+import { querySpatialFeatures } from '@/services/geo/spatialIndex';
 import type { RpcHandler } from '../../registry';
 import { RpcError } from '../../errors';
+import { resolveAppearance } from './style';
 import { newLayerId } from '../../idGen';
 import { parseParams } from '../_util';
 import { bboxToTuple, computeBBox, detectGeometryType, normalizeToFeatureCollection } from '../_map_util';
 import { useMapStore, hydrateMapLayersForRpc } from '@/stores/mapStore';
-import { getDefaultStyle, makeHandledVectorData, resolveVectorGeoJSON, shouldHandleLayer, type DataSourceMeta, type GeoJSONFeature, type MapLayerDefinition, type ParsedVectorData } from '@/services/geo';
+import { getDefaultStyle, hasVectorGeoJSON, makeHandledVectorData, resolveVectorGeoJSON, shouldHandleLayer, type DataSourceMeta, type GeoJSONFeature, type MapLayerDefinition, type ParsedVectorData } from '@/services/geo';
 import { parseCSV, parseGeoJSON, extractFields } from '@/services/geo/parsers';
 import { AddLayerFromGeoJsonSchema, AddLayerSchema, GetLayerSchema, ListLayersSchema, QueryFeaturesSchema, RemoveLayerSchema } from '../schemas';
-import { applyPaintToLayerStyle, basenameWithoutExt, byteLength, ensureFullVectorLayer, estimateGeoJSONBytes, featureContainsPoint, featureIntersectsBBox, getExtensionLower, getFileInfo, matchesAttributes, readTextFileForMapLayer, summarizeLayer } from './shared';
+import { applyPaintToLayerStyle, basenameWithoutExt, byteLength, ensureFullVectorLayer, estimateGeoJSONBytes, getExtensionLower, getFileInfo, matchesAttributes, readTextFileForMapLayer, summarizeLayer } from './shared';
 
 export const layerHandlers: Record<string, RpcHandler> = {
   'rpc.ui.map.add_layer': async (params) => {
+    const workspace = useAssetStore.getState().workspacePath;
     const parsed = parseParams(AddLayerSchema, params, 'rpc.ui.map.add_layer');
     const filePath = parsed.path;
     const ext = getExtensionLower(filePath);
@@ -25,8 +30,9 @@ export const layerHandlers: Record<string, RpcHandler> = {
 
     const fileInfo = await getFileInfo(api, filePath);
     let text: string;
+    let sourceFile: File | undefined;
     try {
-      text = await readTextFileForMapLayer(api, filePath, fileInfo.size);
+      ({ text, sourceFile } = await readTextFileForMapLayer(api, filePath, fileInfo.size));
     } catch (err) {
       throw RpcError.invalidParams(
         `add_layer: failed to read file '${filePath}': ${(err as Error).message}`,
@@ -56,12 +62,20 @@ export const layerHandlers: Record<string, RpcHandler> = {
       );
     }
 
-    const layerId = newLayerId();
+    const layerId = parsed.layer_id ?? newLayerId();
+    const style = getDefaultStyle(vector.geometryType);
+    applyPaintToLayerStyle(style, parsed.style?.paint);
+    if (parsed.appearance) Object.assign(style, resolveAppearance(parsed.appearance, style.renderType, vector.geometryType));
+    const renderer = await selectPointRenderer(parsed.point_renderer, vector, style);
+    if (useAssetStore.getState().workspacePath !== workspace) {
+      throw RpcError.invalidParams('Workspace changed during layer import', { layer_id: layerId });
+    }
     const fileSize = fileInfo.size ?? byteLength(text);
     if (shouldHandleLayer(fileSize)) {
       vector = makeHandledVectorData(vector, {
         handleId: `vector:${layerId}`,
         sizeBytes: fileSize,
+        sourceFile,
       });
     }
     const meta: DataSourceMeta = {
@@ -71,15 +85,12 @@ export const layerHandlers: Record<string, RpcHandler> = {
       fileSize,
       filePath,
     };
-    const style = getDefaultStyle(vector.geometryType);
-    applyPaintToLayerStyle(style, parsed.style?.paint);
-
     const definition: MapLayerDefinition = {
       id: layerId,
       name: displayName,
       sourceType: meta.sourceType,
       visible: parsed.visible ?? true,
-      style,
+      style: renderer.style,
       data: vector,
       meta,
       addedAt: Date.now(),
@@ -91,6 +102,8 @@ export const layerHandlers: Record<string, RpcHandler> = {
       layer_id: layerId,
       name: displayName,
       bbox: bboxToTuple(vector.bbox),
+      renderer: renderer.style.renderType,
+      renderer_reason: renderer.reason,
       feature_count: vector.featureCount,
       geometry_type: vector.geometryType,
       crs: vector.crs,
@@ -145,31 +158,31 @@ export const layerHandlers: Record<string, RpcHandler> = {
       );
     }
 
-    const allFeatures = resolveVectorGeoJSON(layer.data).features;
+    const dataComplete = !layer.data.sampled || hasVectorGeoJSON(layer.data.dataHandle);
+    const collection = resolveVectorGeoJSON(layer.data);
     const filter = parsed.filter ?? {};
-    const attrFilters = filter.attribute ?? [];
-    const bboxFilter = filter.bbox;
-    const pointFilter = filter.point;
     const limit = parsed.limit ?? 1000;
-
-    const matched: GeoJSONFeature[] = [];
-    for (const f of allFeatures) {
-      if (!matchesAttributes(f, attrFilters)) continue;
-      if (bboxFilter && !featureIntersectsBBox(f, bboxFilter)) continue;
-      if (pointFilter && !featureContainsPoint(f, pointFilter)) continue;
-      matched.push(f);
-      if (matched.length >= limit) break;
+    const candidates = querySpatialFeatures(collection, filter.bbox, filter.point);
+    const features: GeoJSONFeature[] = [];
+    let matchedCount = 0;
+    for (const feature of candidates) {
+      if (!matchesAttributes(feature, filter.attribute ?? [])) continue;
+      matchedCount++;
+      if (features.length < limit) features.push(feature);
     }
 
     return {
       layer_id: parsed.layer_id,
-      total_matched: matched.length,
-      truncated: allFeatures.length > matched.length && matched.length === limit,
-      features: matched,
+      total_matched: dataComplete ? matchedCount : null,
+      returned_count: features.length,
+      truncated: matchedCount > features.length,
+      data_complete: dataComplete,
+      features,
     };
   },
 
-  'rpc.ui.map.add_layer_from_geojson': (params) => {
+  'rpc.ui.map.add_layer_from_geojson': async (params) => {
+    const workspace = useAssetStore.getState().workspacePath;
     const parsed = parseParams(
       AddLayerFromGeoJsonSchema,
       params,
@@ -202,6 +215,9 @@ export const layerHandlers: Record<string, RpcHandler> = {
         ? (extras.layer_id as string)
         : newLayerId();
 
+    const style = getDefaultStyle(geometryType);
+    applyPaintToLayerStyle(style, parsed.style?.paint);
+    if (parsed.appearance) Object.assign(style, resolveAppearance(parsed.appearance, style.renderType, geometryType));
     const inlineSize = estimateGeoJSONBytes(fc);
     let data: ParsedVectorData = {
       kind: 'vector',
@@ -212,12 +228,7 @@ export const layerHandlers: Record<string, RpcHandler> = {
       crs: 'EPSG:4326',
       fields: extractFields(fc),
     };
-    if (shouldHandleLayer(inlineSize)) {
-      data = makeHandledVectorData(data, {
-        handleId: `vector:${layerId}`,
-        sizeBytes: inlineSize,
-      });
-    }
+
 
     // Agent 造的图层不落文件，仍造一个虚 meta 让 LayerPanel/AssetExplorer
     // 的 `l.meta.fileName` 守卫不 trip。
@@ -228,9 +239,7 @@ export const layerHandlers: Record<string, RpcHandler> = {
       fileSize: inlineSize,
     };
 
-    const style = getDefaultStyle(geometryType);
-    applyPaintToLayerStyle(style, parsed.style?.paint);
-    if (!parsed.style?.paint) {
+    if (!parsed.appearance && !parsed.style?.paint) {
       if (typeof extras.color === 'string' && extras.color) {
         style.color = extras.color as string;
       }
@@ -239,12 +248,23 @@ export const layerHandlers: Record<string, RpcHandler> = {
       }
     }
 
+    const renderer = await selectPointRenderer(parsed.point_renderer, data, style);
+    if (useAssetStore.getState().workspacePath !== workspace) {
+      throw RpcError.invalidParams('Workspace changed during layer import', { layer_id: layerId });
+    }
+    if (shouldHandleLayer(inlineSize)) {
+      data = makeHandledVectorData(data, {
+        handleId: `vector:${layerId}`,
+        sizeBytes: inlineSize,
+      });
+    }
+
     const definition: MapLayerDefinition = {
       id: layerId,
       name: displayName,
       sourceType: 'geojson',
       visible: parsed.visible ?? true,
-      style,
+      style: renderer.style,
       data,
       meta,
       addedAt: Date.now(),
@@ -255,6 +275,8 @@ export const layerHandlers: Record<string, RpcHandler> = {
     return {
       layer_id: layerId,
       bbox: bboxToTuple(bbox),
+      renderer: renderer.style.renderType,
+      renderer_reason: renderer.reason,
       feature_count: fc.features.length,
       geometry_type: geometryType,
       crs: 'EPSG:4326',

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "suiteVersion": "1.0.0",
+  "description": "OpenGIS T1 agent benchmark cases — 50 fixed IDs across 9 groups",
+  "groups": [
+    {
+      "name": "map",
+      "file": "map.json",
+      "count": 7
+    },
+    {
+      "name": "thematic",
+      "file": "thematic.json",
+      "count": 6
+    },
+    {
+      "name": "spatial",
+      "file": "spatial.json",
+      "count": 6
+    },
+    {
+      "name": "conversion",
+      "file": "conversion.json",
+      "count": 5
+    },
+    {
+      "name": "raster",
+      "file": "raster.json",
+      "count": 5
+    },
+    {
+      "name": "multistep",
+      "file": "multistep.json",
+      "count": 5
+    },
+    {
+      "name": "recovery",
+      "file": "recovery.json",
+      "count": 6
+    },
+    {
+      "name": "multi-turn",
+      "file": "multi-turn.json",
+      "count": 5
+    },
+    {
+      "name": "long-context",
+      "file": "long-context.json",
+      "count": 5
+    }
+  ]
+}

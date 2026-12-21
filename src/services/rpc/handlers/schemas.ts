@@ -30,60 +30,55 @@ const LayerIdSchema = z.string().min(1);
 // §1.1 rpc.ui.map.*
 // ─────────────────────────────────────────────────────────────────────
 
+const opacity = z.number().min(0).max(1);
+const width = z.number().finite().nonnegative();
+const color = z.string().trim().min(1);
+
+export const LayerAppearanceSchema = z.object({
+  color: color.optional(),
+  opacity: opacity.optional(),
+  fill_color: color.optional(),
+  fill_opacity: opacity.optional(),
+  line_color: color.optional(),
+  line_width: width.optional(),
+  line_opacity: opacity.optional(),
+  line_dasharray: z.array(width).min(1).optional(),
+  border_color: color.optional(),
+  border_width: width.optional(),
+  border_opacity: opacity.optional(),
+  point_color: color.optional(),
+  point_size: width.optional(),
+  point_opacity: opacity.optional(),
+}).strict();
+
+export type LayerAppearance = z.infer<typeof LayerAppearanceSchema>;
+export const UpdateLayerStyleSchema = LayerAppearanceSchema.extend({
+  layer_id: LayerIdSchema,
+  visible: z.boolean().optional(),
+});
+
 export const AddLayerSchema = z.object({
+  point_renderer: z.enum(['auto', 'maplibre', 'deck-scatter']).optional(),
   path: z.string().min(1),
   name: z.string().optional(),
+  layer_id: LayerIdSchema.optional(),
+  appearance: LayerAppearanceSchema.optional(),
   style: LayerStyleSchema.optional(),
   visible: z.boolean().optional(),
 });
 
 export const AddLayerFromGeoJsonSchema = z.object({
+  point_renderer: z.enum(['auto', 'maplibre', 'deck-scatter']).optional(),
   geojson: z.unknown(),
   name: z.string().min(1),
+  layer_id: LayerIdSchema.optional(),
+  appearance: LayerAppearanceSchema.optional(),
   style: LayerStyleSchema.optional(),
   visible: z.boolean().optional(),
-});
-
-const DynamicFeatureDiffSchema = z.object({
-  id: z.union([z.string(), z.number()]),
-  newGeometry: z.unknown().optional(),
-  removeAllProperties: z.boolean().optional(),
-  removeProperties: z.array(z.string()).optional(),
-  addOrUpdateProperties: z.array(z.object({
-    key: z.string(),
-    value: z.unknown(),
-  })).optional(),
-});
-
-const DynamicSourceDiffSchema = z.object({
-  removeAll: z.boolean().optional(),
-  remove: z.array(z.union([z.string(), z.number()])).optional(),
-  add: z.array(z.unknown()).optional(),
-  // Keep validation permissive here: workers may send either compact patch
-  // objects or full GeoJSON Features. The map handler normalizes both forms.
-  update: z.array(z.union([DynamicFeatureDiffSchema, z.unknown()])).optional(),
-});
-
-export const DynamicLayerUpdateSchema = z.object({
-  mode: z.enum(['full', 'diff']).optional(),
-  layer_id: LayerIdSchema,
-  name: z.string().min(1).optional(),
-  geojson: z.unknown().optional(),
-  diff: DynamicSourceDiffSchema.optional(),
-  bbox: BBoxSchema.optional(),
-  style: LayerStyleSchema.optional(),
-  visible: z.boolean().optional(),
-  worker_id: z.string().optional(),
-  worker_name: z.string().optional(),
-  worker_started_at: z.number().optional(),
-  workspace_path: z.string().optional(),
-  sequence: z.number().int().optional(),
-  schema_changed: z.boolean().optional(),
-  size_bytes: z.number().nonnegative().optional(),
 });
 
 export const AddRasterFromUrlSchema = z.object({
-  url: z.string().min(1),
+  url: z.string().url(),
   name: z.string().min(1),
   tile_type: z.enum(['xyz', 'wmts', 'cog']),
   bounds: BBoxSchema.optional(),
@@ -103,6 +98,7 @@ export const AddRasterFromUrlSchema = z.object({
  */
 export const AddRasterFromFileSchema = z.object({
   path: z.string().min(1),
+  render_mode: z.enum(['auto', 'frontend', 'tiles']).optional(),
   layer_id: z.string().min(1).optional(),
   name: z.string().optional(),
   visible: z.boolean().optional(),
@@ -178,18 +174,36 @@ export const RasterStyleSettingsSchema = z.object({
  * 切换一个现有图层的 renderType（渲染模式）。若要把 renderType 从 fill 换
  * 到 graduated，必须同时提供对应的配置段（graduated/categorized/...）。
  */
+const DeckAggregationSchema = z.object({
+  mode: z.enum(['heatmap', 'heatmap-3d', 'hexagon', 'grid']),
+  operation: z.enum(['count', 'sum', 'mean']).default('count'),
+  field: z.string().trim().min(1).optional(),
+  radiusPx: z.number().finite().min(1).max(200).default(30),
+  sizeM: z.number().finite().positive().default(500),
+  elevationScale: z.number().finite().positive().default(1),
+  palette: z.array(z.string()).min(2).max(12).optional(),
+}).strict();
+
 export const SetLayerRendererSchema = z.object({
   layer_id: LayerIdSchema,
   renderer: z.enum([
     'fill',
     'line',
     'circle',
+    'deck-scatter',
+    'deck-aggregation',
+    'deck-restore',
     'graduated',
     'categorized',
     'cluster',
     'extrusion',
     'raster',
   ]),
+  aggregation: DeckAggregationSchema.optional(),
+  scatter: z.object({
+    radiusPx: z.number().finite().positive().optional(),
+    color: z.string().optional(),
+  }).strict().optional(),
   graduated: GraduatedSchema.optional(),
   categorized: CategorizedSchema.optional(),
   sizeVariable: NumericVisualVariableSchema.nullable().optional(),
@@ -378,101 +392,6 @@ export const QueryFeaturesSchema = z.object({
 });
 
 // ─────────────────────────────────────────────────────────────────────
-// §1.1ter rpc.ui.layout.* — print/layout composer
-// ─────────────────────────────────────────────────────────────────────
-
-export const LayoutElementTypeSchema = z.enum([
-  'map-frame',
-  'scale-bar',
-  'north-arrow',
-  'legend',
-  'text',
-]);
-
-export const LayoutElementVariantSchema = z.enum([
-  'default',
-  'minimal',
-  'boxed',
-  'alternating',
-  'double-line',
-  'classic',
-  'triangle',
-  'compass',
-  'panel',
-]);
-
-export const LayoutFrameSchema = z.object({
-  x: z.number().min(0).max(100).optional(),
-  y: z.number().min(0).max(100).optional(),
-  width: z.number().min(1).max(100).optional(),
-  height: z.number().min(1).max(100).optional(),
-});
-
-export const LayoutStyleSchema = z.object({
-  variant: LayoutElementVariantSchema.optional(),
-  fillColor: z.string().optional(),
-  strokeColor: z.string().optional(),
-  strokeWidth: z.number().min(0).optional(),
-  opacity: z.number().min(0).max(1).optional(),
-  backgroundColor: z.string().optional(),
-  backgroundOpacity: z.number().min(0).max(1).optional(),
-  borderColor: z.string().optional(),
-  borderWidth: z.number().min(0).optional(),
-  borderRadius: z.number().min(0).optional(),
-  textColor: z.string().optional(),
-  fontSize: z.number().min(1).optional(),
-  fontWeight: z.number().min(100).max(1000).optional(),
-  padding: z.number().min(0).optional(),
-});
-
-export const LayoutMapViewSchema = z.object({
-  x: z.number().min(-250).max(250).optional(),
-  y: z.number().min(-250).max(250).optional(),
-  scale: z.number().min(0.12).max(8).optional(),
-});
-
-export const LayoutSetPageSchema = z.object({
-  preset: z.enum(['a4-landscape', 'a4-portrait', 'letter-landscape', 'screen-16-9', 'screen-4-3', 'square-1-1']).optional(),
-  width_mm: z.number().positive().optional(),
-  height_mm: z.number().positive().optional(),
-  name: z.string().optional(),
-  background: z.string().optional(),
-});
-
-export const LayoutAddElementSchema = z.object({
-  type: LayoutElementTypeSchema,
-  id: z.string().min(1).optional(),
-  label: z.string().optional(),
-  frame: LayoutFrameSchema.optional(),
-});
-
-export const LayoutElementIdSchema = z.object({
-  element_id: z.string().min(1),
-});
-
-export const LayoutUpdateElementFrameSchema = LayoutElementIdSchema.extend({
-  frame: LayoutFrameSchema,
-});
-
-export const LayoutUpdateElementStyleSchema = LayoutElementIdSchema.extend({
-  style: LayoutStyleSchema,
-});
-
-export const LayoutUpdateElementPropsSchema = LayoutElementIdSchema.extend({
-  props: z.record(z.unknown()),
-});
-
-export const LayoutUpdateMapViewSchema = LayoutElementIdSchema.extend({
-  map_view: LayoutMapViewSchema,
-});
-
-export const LayoutExportSchema = z.object({
-  pixel_ratio: z.number().min(1).max(4).optional(),
-  file_name: z.string().optional(),
-  save_path: z.string().optional(),
-});
-
-// ─────────────────────────────────────────────────────────────────────
 // §1.2 rpc.ui.chat.*
 // ─────────────────────────────────────────────────────────────────────
 
@@ -521,8 +440,6 @@ export const PlanUpdateSchema = z.object({
     .min(1)
     .max(50),
   run_id: z.string().optional(),
-  /** When true, the plan is from a workflow — suppress detailed events. */
-  workflow: z.boolean().optional(),
 });
 
 /**

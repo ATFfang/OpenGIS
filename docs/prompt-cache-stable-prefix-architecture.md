@@ -1,3 +1,5 @@
+> 历史设计记录。当前 Pi 工具选择与执行路径见 [Agent 工具分层](agent-tool-layering.md)。
+
 # OpenGIS Prompt Cache 稳定前缀架构升级方案
 
 > 修订原则：默认不依赖 `prompt_cache_key` / `prefix_caching.cache_key`。  

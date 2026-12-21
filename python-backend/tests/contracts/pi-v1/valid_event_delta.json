@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "kind": "event",
+  "method": "model.delta",
+  "requestId": "evt_3",
+  "seq": 3,
+  "workspaceId": "ws_1",
+  "conversationId": "conv_1",
+  "runId": "run_1",
+  "generation": 1,
+  "payload": {
+    "text": "hello"
+  }
+}

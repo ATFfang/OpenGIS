@@ -1,0 +1,86 @@
+{
+  "id": "calculate_geometry_attributes",
+  "name": "计算几何属性",
+  "version": "1.0.0",
+  "revision": 1,
+  "schema_version": "1.0",
+  "status": "validated",
+  "description": "计算平面面积或长度，输出平方米和米。",
+  "entry": "main.py",
+  "toolbox": {
+    "category": "spatial",
+    "subcategory": "geometry",
+    "preference_keys": []
+  },
+  "runtime": {
+    "language": "python",
+    "python": ">=3.11",
+    "dependencies": [
+      "geopandas>=0.14",
+      "shapely>=2.0",
+      "pyproj>=3.6",
+      "rasterio>=1.3",
+      "numpy",
+      "pandas"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_path": {
+        "description": "项目内输入数据文件",
+        "type": "string",
+        "format": "workspace-file"
+      },
+      "measurements": {
+        "description": "measurements",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "area_m2",
+            "length_m"
+          ]
+        },
+        "minItems": 1
+      },
+      "working_crs": {
+        "description": "计算使用的投影坐标系，如 EPSG:32651",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "input_path",
+      "measurements"
+    ],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "success",
+      "output_path",
+      "output_kind"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "output_path": {
+        "type": "string"
+      },
+      "output_kind": {
+        "type": "string",
+        "enum": [
+          "raster",
+          "vector",
+          "table"
+        ]
+      }
+    }
+  },
+  "provenance": {
+    "reference": "https://pro.arcgis.com/en/pro-app/latest/tool-reference/data-management/calculate-geometry-attributes.htm"
+  }
+}

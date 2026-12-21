@@ -1,5 +1,6 @@
+import { CloseButton } from '@/components/CloseButton'
 import { memo, useCallback, useEffect, useState } from 'react'
-import { MapPin, Maximize2, X, Check, Loader2, ImageOff } from 'lucide-react'
+import { MapPin, Maximize2, Check, Loader2, ImageOff } from 'lucide-react'
 import { useMapStore } from '@/stores/mapStore'
 import type { PinnedImage } from '@/features/map/PinnedImagePanel'
 import { pathToImageUrl, releaseImageUrl } from '@/services/rpc/handlers/_image_url'
@@ -149,13 +150,13 @@ export const ImageRow = memo(({ images = [], files = [], caption = '' }: ImageRo
           className="fixed inset-0 z-[200] bg-black/75 backdrop-blur-sm flex items-center justify-center p-8"
           onClick={() => setPreviewOpen(false)}
         >
-          <button
+          <CloseButton
             type="button"
-            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
             onClick={() => setPreviewOpen(false)}
-          >
-            <X className="w-4 h-4" />
-          </button>
+            size="large"
+            className="absolute right-4 top-4"
+            tone="inverse"
+          />
           <img
             src={url}
             alt={caption || 'plot'}

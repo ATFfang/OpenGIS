@@ -97,7 +97,6 @@ export const chatHandlers: Record<string, RpcHandler> = {
       title: parsed.title,
       steps: parsed.steps,
       runId: parsed.run_id,
-      workflow: Boolean(parsed.workflow),
       updatedAt: Date.now(),
     };
 
@@ -129,14 +128,6 @@ export const chatHandlers: Record<string, RpcHandler> = {
         runId: parsed.run_id,
         parts: [planMessagePart(planData)],
       });
-    }
-
-    // Track workflow compact mode only while a workflow is actively running.
-    // Completed / failed / skipped-only plans should not suppress later normal
-    // agent messages in the same conversation.
-    if (parsed.workflow) {
-      const active = parsed.steps.some((step) => step.status === 'in_progress')
-      useChatStore.setState({ workflowPlanActive: active })
     }
 
     return { ok: true, plan_id: parsed.plan_id, steps: parsed.steps.length };

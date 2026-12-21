@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "group": "conversion",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "conversion-01",
+      "group": "conversion",
+      "title": "Read a shapefile: count, CRS, fields and encoding",
+      "turns": [
+        "用 fiona 检查 fixtures/points-shp/points.shp 的要素数、CRS 和字段"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import fiona\nwith fiona.open('fixtures/points-shp/points.shp') as src:\n    feats = list(src)\n    print('SHP_COUNT=%d' % len(feats))\n    print('SHP_CRS=%s' % src.crs)\n    print('SHP_FIELDS=%s' % ','.join(src.schema['properties'].keys()))\n    print('SHP_FIRST=%s' % feats[0]['properties'].get('name'))\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "SHP 共 3 个点，CRS EPSG:4326。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "count",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "SHP_COUNT=3"
+        },
+        {
+          "id": "crs",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "SHP_CRS=EPSG:4326"
+        },
+        {
+          "id": "fields",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "SHP_FIELDS=name,score,category"
+        },
+        {
+          "id": "first",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "SHP_FIRST=A"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_layer",
+        "run_operation"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-shp/points.shp"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "conversion-02",
+      "group": "conversion",
+      "title": "Read GeoJSON and verify feature fields",
+      "turns": [
+        "检查 fixtures/points-3.geojson 的要素数、字段与几何类型"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfc = json.load(open('fixtures/points-3.geojson', encoding='utf-8'))\nprint('GEOJSON_COUNT=%d' % len(fc['features']))\nprint('GEOJSON_FIELDS=%s' % ','.join(sorted(fc['features'][0]['properties'].keys())))\nprint('GEOJSON_GEOM=%s' % fc['features'][0]['geometry']['type'])\nprint('GEOJSON_FIRST=%s' % fc['features'][0]['properties']['name'])\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "GeoJSON 共 3 个点要素。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "count",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GEOJSON_COUNT=3"
+        },
+        {
+          "id": "fields",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GEOJSON_FIELDS=category,comment_count,name,rating,score,value"
+        },
+        {
+          "id": "geom",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GEOJSON_GEOM=Point"
+        },
+        {
+          "id": "first",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GEOJSON_FIRST=天安门"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "conversion-03",
+      "group": "conversion",
+      "title": "CSV to GeoJSON preserves Chinese fields and GBK decoding",
+      "turns": [
+        "用 csv_to_geojson 把 fixtures/points.csv 转成 out/points.geojson，并检查 fixtures/points-gbk.csv 的 GBK 编码"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "csv_to_geojson",
+              "arguments": {
+                "input_path": "fixtures/points.csv",
+                "output_path": "out/points.geojson"
+              }
+            },
+            {
+              "id": "c2",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import csv\nwith open('fixtures/points-gbk.csv', encoding='gb18030') as f:\n    rows = list(csv.DictReader(f))\nprint('GBK_COUNT=%d' % len(rows))\nprint('GBK_FIRST=%s' % rows[0]['name'])\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "CSV 转换完成，GBK 编码可以读取。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "csv_to_geojson",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "file",
+          "kind": "fileExists",
+          "path": "out/points.geojson"
+        },
+        {
+          "id": "features",
+          "kind": "fileJson",
+          "path": "out/points.geojson",
+          "jsonPath": "features",
+          "op": "len",
+          "value": 3
+        },
+        {
+          "id": "name",
+          "kind": "fileContains",
+          "path": "out/points.geojson",
+          "text": "甲点"
+        },
+        {
+          "id": "gbkCount",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GBK_COUNT=3"
+        },
+        {
+          "id": "gbkFirst",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GBK_FIRST=丙点"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points.csv"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "conversion-04",
+      "group": "conversion",
+      "title": "GeoPackage multi-layer enumeration and counts",
+      "turns": [
+        "检查 fixtures/places.gpkg 中各个图层的名称和要素数"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import fiona\nlayers = fiona.listlayers('fixtures/places.gpkg')\nprint('GPKG_LAYERS=%s' % ','.join(layers))\nwith fiona.open('fixtures/places.gpkg', layer='cities') as src:\n    print('GPKG_CITIES=%d' % len(list(src)))\nwith fiona.open('fixtures/places.gpkg', layer='rivers') as src:\n    print('GPKG_RIVERS=%d' % len(list(src)))\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "GPKG 包含 cities 和 rivers 两个图层。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "layers",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GPKG_LAYERS=cities,rivers"
+        },
+        {
+          "id": "cities",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GPKG_CITIES=3"
+        },
+        {
+          "id": "rivers",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "GPKG_RIVERS=2"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/places.gpkg"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "conversion-05",
+      "group": "conversion",
+      "title": "Reproject EPSG:4326 to EPSG:3857 and check coordinate error",
+      "turns": [
+        "把 116.4, 39.9 从 EPSG:4326 重投影到 EPSG:3857 并给出坐标"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "from pyproj import Transformer\nfwd = Transformer.from_crs(4326, 3857, always_xy=True)\ninv = Transformer.from_crs(3857, 4326, always_xy=True)\nx, y = fwd.transform(116.4, 39.9)\nprint('WEBMERCATOR_X=%.2f' % x)\nprint('WEBMERCATOR_Y=%.2f' % y)\nlon, lat = inv.transform(x, y)\nprint('ROUNDTRIP_ERR=%.9f' % (abs(lon - 116.4) + abs(lat - 39.9)))\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "EPSG:3857 坐标为 12957588.73, 4851421.18。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "x",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "WEBMERCATOR_X=12957588.73"
+        },
+        {
+          "id": "y",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "WEBMERCATOR_Y=4851421.18"
+        },
+        {
+          "id": "err",
+          "kind": "toolResult",
+          "name": "execute_code",
+          "contains": "ROUNDTRIP_ERR=0.000000000"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "add_layer"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson"
+    }
+  ]
+}

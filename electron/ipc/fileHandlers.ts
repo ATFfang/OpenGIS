@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { ipcMain, dialog } from 'electron'
 import { createReadStream, createWriteStream } from 'fs'
-import { readFile, writeFile, stat, lstat, readdir, mkdir } from 'fs/promises'
+import { readFile, writeFile, stat, lstat, readdir, mkdir, realpath, rename, rm } from 'fs/promises'
 import { pipeline } from 'stream/promises'
 import { extname, basename, dirname, isAbsolute, join, normalize, parse, relative, resolve } from 'path'
 import { homedir } from 'os'
+import { readBufferChunk } from './bufferReader'
 
 const HOME_DIR = homedir()
 const SYSTEM_DIRS = [
@@ -168,7 +170,7 @@ async function copyFileWithProgress(
   await mkdir(dirname(destination), { recursive: true })
 
   const reader = createReadStream(source)
-  reader.on('data', (chunk: Buffer) => onBytes(chunk.byteLength))
+  reader.on('data', (chunk) => onBytes(Buffer.byteLength(chunk)))
 
   await pipeline(reader, createWriteStream(destination))
 }
@@ -177,7 +179,33 @@ async function copyFileWithProgress(
  * Register file system IPC handlers.
  * These provide safe file access from the renderer process.
  */
-export function registerFileHandlers(): void {
+export function registerFileHandlers(getRasterBackend: () => { port: number; token: string } | null): void {
+  ipcMain.handle('file:register-raster', async (_event, path: string, style: Record<string, unknown>) => {
+    if (typeof path !== 'string' || !isAbsolute(path) || !isPathSafe(path)) {
+      throw new Error('Access denied: invalid or unsafe raster path')
+    }
+    const resolved = await realpath(path)
+    if (!isPathSafe(resolved) || !(await stat(resolved)).isFile()) {
+      throw new Error('Access denied: raster source must be a local file')
+    }
+    const backend = getRasterBackend()
+    if (!backend) throw new Error('Raster backend is not ready')
+    const origin = `http://127.0.0.1:${backend.port}`
+    const response = await fetch(`${origin}/api/rasters/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Opengis-Token': backend.token },
+      body: JSON.stringify({ path: resolved, style }),
+      signal: AbortSignal.timeout(60_000),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(String(result.detail ?? 'Raster registration failed'))
+    const rasterId = encodeURIComponent(result.raster_id)
+    return {
+      ...result,
+      tileUrl: `${origin}/api/rasters/${rasterId}/tiles/{z}/{x}/{y}.png?rev=${result.style_revision}`,
+    }
+  })
+
   // Open file dialog
   ipcMain.handle('file:open-dialog', async (_event, filters?: Electron.FileFilter[]) => {
     const defaultFilters: Electron.FileFilter[] = filters ?? [
@@ -250,34 +278,50 @@ export function registerFileHandlers(): void {
     }
   })
 
-  // Read file as buffer (for binary files)
-  ipcMain.handle('file:read-buffer', async (_event, path: string) => {
+  ipcMain.handle('file:read-chunk', async (_event, path: string, offset: number, version?: string) => {
     if (!isPathSafe(path)) {
       return { success: false, error: 'Access denied: invalid or unsafe path' }
     }
     try {
-      const info = await stat(path)
-      if (info.size > 100 * 1024 * 1024) {
-        return { success: false, error: `File too large (${(info.size / 1024 / 1024).toFixed(1)} MB, max 100 MB)` }
-      }
-      const buffer = await readFile(path)
-      const arrayBuffer = buffer.buffer.slice(
-        buffer.byteOffset,
-        buffer.byteOffset + buffer.byteLength,
-      )
-      return { success: true, buffer: arrayBuffer }
+      return await readBufferChunk(path, offset, version)
     } catch (error) {
       return { success: false, error: String(error) }
     }
   })
 
   // Write file
-  ipcMain.handle('file:write', async (_event, path: string, content: string) => {
+  ipcMain.handle('file:write-map-capture', async (_event, workspace: string, id: string, bytes: ArrayBuffer) => {
+    if (!isPathSafe(workspace) || !/^[a-f0-9]{32}$/.test(id)
+      || !(bytes instanceof ArrayBuffer) || bytes.byteLength > 80_000_000) {
+      return { success: false, error: 'Invalid map capture target or buffer' }
+    }
+    try {
+      const root = await realpath(workspace)
+      const stage = join(root, '.opengis', 'cartography', 'captures', `.${id}`)
+      if (await realpath(stage) !== stage) throw new Error('Invalid capture staging directory')
+      await writeFile(join(stage, 'map.png'), Buffer.from(bytes), { flag: 'wx' })
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: String(error) }
+    }
+  })
+
+  ipcMain.handle('file:write', async (_event, path: string, content: string, atomic = false) => {
     if (!isPathSafe(path)) {
       return { success: false, error: 'Access denied: invalid or unsafe path' }
     }
     try {
-      await writeFile(path, content, 'utf-8')
+      if (atomic) {
+        const tempPath = `${path}.${randomUUID()}.tmp`
+        try {
+          await writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' })
+          await rename(tempPath, path)
+        } finally {
+          await rm(tempPath, { force: true }).catch(() => undefined)
+        }
+      } else {
+        await writeFile(path, content, 'utf-8')
+      }
       return { success: true }
     } catch (error) {
       return { success: false, error: String(error) }
@@ -568,7 +612,7 @@ export function registerFileHandlers(): void {
   )
 
   // Ensure a directory exists (mkdir -p semantics). Safe to call repeatedly.
-  // Used by features (Workflows, run-archive, ...) that need to lazily
+  // Used by features (run-archive, ...) that need to lazily
   // create subdirectories under the workspace without forcing the user to
   // create them in Explorer first.
   ipcMain.handle('file:mkdir', async (_event, path: string) => {

@@ -1,0 +1,462 @@
+{
+  "schemaVersion": 1,
+  "group": "multistep",
+  "cases": [
+    {
+      "schemaVersion": 1,
+      "id": "multistep-01",
+      "group": "multistep",
+      "title": "Recorded OSM response is saved, loaded and counted end-to-end",
+      "turns": [
+        "用 osm_call 查询 OSM（使用本地录制响应），保存为 out/osm.geojson，再加载为 osm 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "osm_call",
+              "arguments": {
+                "command": "overpass_query",
+                "params": "{\"query\": \"[out:json];node(39.9,116.3,40.0,116.5);out;\", \"output_path\": \"out/osm.geojson\", \"timeout\": 10, \"retries\": 0}"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "out/osm.geojson",
+                "layer_id": "osm",
+                "name": "OSM"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "OSM 数据已保存并加载为 osm 图层。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "osm_call",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "saved",
+          "kind": "fileExists",
+          "path": "out/osm.geojson"
+        },
+        {
+          "id": "features",
+          "kind": "fileJson",
+          "path": "out/osm.geojson",
+          "jsonPath": "features",
+          "op": "len",
+          "value": 3
+        },
+        {
+          "id": "count",
+          "kind": "toolResult",
+          "name": "osm_call",
+          "contains": "\"feature_count\": 3"
+        },
+        {
+          "id": "layer",
+          "kind": "store",
+          "path": "layer:osm.data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "execute_code"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/osm-recorded.json",
+      "aux": {
+        "overpassRecorded": "fixtures/osm-recorded.json"
+      },
+      "tags": [
+        "osm",
+        "recorded"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multistep-02",
+      "group": "multistep",
+      "title": "Built-in format_converter Operation converts GeoJSON to GeoPackage",
+      "turns": [
+        "用 format_converter 这个 Operation 把 fixtures/points-3.geojson 转换成 out/converted.gpkg"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "run_operation",
+              "arguments": {
+                "operation_id": "format_converter",
+                "params": {
+                  "input_path": "fixtures/points-3.geojson",
+                  "output_path": "out/converted.gpkg",
+                  "output_format": "geopackage",
+                  "layer_name": "points"
+                },
+                "timeout_seconds": 120
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "格式转换完成。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "run_operation",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "file",
+          "kind": "fileExists",
+          "path": "out/converted.gpkg"
+        },
+        {
+          "id": "success",
+          "kind": "toolResult",
+          "name": "run_operation",
+          "contains": "\"success\": true"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "add_layer"
+      ],
+      "timeoutMs": 120000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "tags": [
+        "operation"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multistep-03",
+      "group": "multistep",
+      "title": "Persisted script can be rerun deterministically twice",
+      "turns": [
+        "运行脚本 script/rerun_demo.py 两次，确认输出一致"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "run_script_file",
+              "arguments": {
+                "script_path": "script/rerun_demo.py"
+              }
+            },
+            {
+              "id": "c2",
+              "name": "run_script_file",
+              "arguments": {
+                "script_path": "script/rerun_demo.py"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "脚本运行两次，输出一致。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "run_script_file",
+          "min": 2,
+          "max": 2
+        },
+        {
+          "id": "result",
+          "kind": "toolResult",
+          "name": "run_script_file",
+          "contains": "SCRIPT_RESULT={\"items\": 5, \"total\": 55}"
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        },
+        {
+          "id": "noMap",
+          "kind": "mapWrites",
+          "value": 0
+        }
+      ],
+      "forbid": [
+        "execute_code",
+        "run_operation"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "tags": [
+        "script"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multistep-04",
+      "group": "multistep",
+      "title": "Export selected fields to a GeoJSON artifact",
+      "turns": [
+        "把 poi 图层导出为 out/exported.geojson，只保留 name 和 score 字段"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfc = json.load(open('fixtures/points-3.geojson', encoding='utf-8'))\nfor f in fc['features']:\n    f['properties'] = {k: f['properties'][k] for k in ('name', 'score')}\njson.dump(fc, open('out/exported.geojson', 'w', encoding='utf-8'), ensure_ascii=False)\nprint('EXPORTED=out/exported.geojson')\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已导出到 out/exported.geojson。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "file",
+          "kind": "fileExists",
+          "path": "out/exported.geojson"
+        },
+        {
+          "id": "features",
+          "kind": "fileJson",
+          "path": "out/exported.geojson",
+          "jsonPath": "features",
+          "op": "len",
+          "value": 3
+        },
+        {
+          "id": "fields0",
+          "kind": "fileJson",
+          "path": "out/exported.geojson",
+          "jsonPath": "features[0].properties",
+          "op": "subset",
+          "value": {
+            "name": "天安门",
+            "score": 1
+          }
+        },
+        {
+          "id": "noExtraField",
+          "kind": "fileJson",
+          "path": "out/exported.geojson",
+          "jsonPath": "features[0].properties.rating",
+          "op": "exists",
+          "value": false
+        },
+        {
+          "id": "tool",
+          "kind": "toolCalled",
+          "name": "execute_code",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "run_operation"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": [
+          {
+            "fixture": "fixtures/points-3.geojson",
+            "layer_id": "poi",
+            "name": "POI"
+          }
+        ]
+      },
+      "fixture": "fixtures/points-3.geojson",
+      "tags": [
+        "export"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "multistep-05",
+      "group": "multistep",
+      "title": "Exported result is reloaded into the map store",
+      "turns": [
+        "用脚本导出一个三点 GeoJSON 到 out/reload.geojson，然后把它加载为 reloaded 图层"
+      ],
+      "script": [
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "execute_code",
+              "arguments": {
+                "code": "import json\nfc = json.load(open('fixtures/points-3.geojson', encoding='utf-8'))\njson.dump(fc, open('out/reload.geojson', 'w', encoding='utf-8'), ensure_ascii=False)\nprint('WROTE_RELOAD=3')\n"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "toolCalls": [
+            {
+              "id": "c2",
+              "name": "add_layer",
+              "arguments": {
+                "geojson_path": "out/reload.geojson",
+                "layer_id": "reloaded",
+                "name": "Reloaded"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "business",
+          "text": "已把导出的 GeoJSON 重新加载为 reloaded 图层。"
+        }
+      ],
+      "expect": [
+        {
+          "id": "file",
+          "kind": "fileExists",
+          "path": "out/reload.geojson"
+        },
+        {
+          "id": "layers",
+          "kind": "store",
+          "path": "layers",
+          "op": "ids",
+          "value": [
+            "reloaded"
+          ]
+        },
+        {
+          "id": "count",
+          "kind": "store",
+          "path": "layer:reloaded.data.featureCount",
+          "value": 3
+        },
+        {
+          "id": "sample",
+          "kind": "store",
+          "path": "layer:reloaded.data.sample[0].name",
+          "value": "天安门"
+        },
+        {
+          "id": "tools",
+          "kind": "toolSequence",
+          "names": [
+            "execute_code",
+            "add_layer"
+          ]
+        },
+        {
+          "id": "writes",
+          "kind": "mapWrites",
+          "value": 1
+        },
+        {
+          "id": "noToolErrors",
+          "kind": "noToolErrors"
+        }
+      ],
+      "forbid": [
+        "remove_layer",
+        "run_operation"
+      ],
+      "timeoutMs": 60000,
+      "cleanup": [
+        "remove the isolated temporary workspace",
+        "stop the local replay provider and map host",
+        "verify no child process remains"
+      ],
+      "initial": {
+        "layers": []
+      },
+      "fixture": "fixtures/points-6.geojson",
+      "tags": [
+        "reload"
+      ]
+    }
+  ]
+}
